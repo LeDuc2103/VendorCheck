@@ -245,6 +245,13 @@ export function filterPayables(views:PayableView[],filter:PayableFilter,vendorId
   })
 }
 
+export function paymentReferenceError(input:string,payments:Pick<PaymentTranche,'reference'|'sequence'>[]){
+  const key=input.trim().normalize().toUpperCase()
+  if(!key)return null
+  const used=payments.find(p=>p.reference.trim().normalize().toUpperCase()===key)
+  return used?'Mã chứng từ đã dùng ở đợt #'+used.sequence+' của khoản công nợ này. Hãy kiểm tra lại lịch sử thanh toán.':null
+}
+
 export function parsePaymentAmount(input:string,remaining:bigint):{amount:string|null,error:string|null}{
   const trimmed=input.trim()
   if(!trimmed) return {amount:null,error:'Nhập số tiền thanh toán.'}

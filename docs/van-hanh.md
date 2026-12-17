@@ -189,7 +189,7 @@ Trong **Quản trị → Tài khoản**, chọn doanh nghiệp và đặt vai tr
 | --- | --- |
 | Nhân viên đối soát | Nhập bảng, lưu phiên và xác nhận số chốt |
 | Trưởng phòng | Yêu cầu điều chỉnh hoặc duyệt và khóa kỳ |
-| Kế toán | Ghi nhận đã thanh toán đủ theo chứng từ |
+| Kế toán | Đặt hạn thanh toán, ghi nhận từng đợt hoặc tất toán theo chứng từ |
 | Chủ doanh nghiệp | Quản lý hợp đồng và kiêm nhiệm các bước trên. Không tự duyệt phiên mình lập hoặc xác nhận |
 | Admin hệ thống | Quản lý quyền và hỗ trợ hợp đồng. Xem nhật ký từng phiên qua **Đối soát → Xem chi tiết** sau khi nhập lý do. Không duyệt hay ghi nhận thanh toán thay khách |
 
@@ -205,7 +205,9 @@ Bốn vai trò khách đều tra cứu lịch sử, so sánh, xem chi phí và n
 
 - Mở mục **Công nợ** (khách xem trong doanh nghiệp mình; admin chọn doanh nghiệp trước). Hệ thống chỉ tổng hợp các kỳ đã duyệt và khóa kỳ, hiển thị bốn chỉ tiêu: **Tổng tiền phải trả**, **Đã thanh toán**, **Còn phải trả** và **Công nợ quá hạn**.
 - **Hạn thanh toán và quá hạn**: Kỳ chưa trả đủ có hạn thanh toán nhỏ hơn ngày hiện tại theo giờ Việt Nam (`Asia/Ho_Chi_Minh`) được tính là **Quá hạn** cùng số ngày quá hạn. Hạn bằng ngày hiện tại là **Đến hạn hôm nay**, trong vòng 7 ngày tới là **Sắp đến hạn**, chưa có hạn là **Chưa đặt hạn**. Chủ doanh nghiệp, Trưởng phòng và Kế toán có thể đặt hoặc cập nhật hạn thanh toán trước khi tất toán.
-- **Thanh toán từng phần**: Chủ doanh nghiệp và Kế toán ghi nhận nhiều đợt thanh toán (`Đợt #1`, `#2`, …) với số tiền nguyên đồng dương (nhập `500000` hoặc `500.000`), không vượt quá số dư còn lại, bắt buộc mã chứng từ dài 1–80 ký tự và ngày thanh toán. Yêu cầu gửi kèm `expectedSequence` và khóa theo nhà thầu nên không thể ghi trùng khi bấm đồng thời.
+- Chủ doanh nghiệp và kế toán ghi nhận **từng đợt thanh toán** theo số tiền nguyên đồng dương, tối đa bằng số dư. Có thể nhập `500000` hoặc `500.000`. Ngày đã trả phải từ 01/01/2000 đến hôm nay theo giờ Việt Nam. Nếu bỏ qua ngày trong API, máy chủ dùng ngày hiện tại ở Việt Nam.
+- Mỗi đợt cần **mã chứng từ** dài 1–80 ký tự. Khi so mã, hệ thống bỏ khoảng trắng ở hai đầu, chuẩn hóa Unicode và bỏ qua khác biệt hoa thường. Ví dụ, nếu đã dùng `UNC-001` cho đợt 1 thì cả **Công nợ** và **Phê duyệt** đều từ chối `unc-001` ở đợt sau. Mã này vẫn dùng được cho khoản khác. Lịch sử đã ghi được giữ nguyên.
+- Nếu một người khác vừa ghi thêm đợt, hãy bấm **Tải lại** và đối chiếu số còn phải trả trước khi xác nhận lần nữa. Yêu cầu bị từ chối giữ nguyên số dư và lịch sử.
 - **Xuất báo cáo công nợ Excel**: File `.xlsx` gồm 4 trang tính (*Tổng quan công nợ*, *Tổng hợp nhà thầu*, *Chi tiết công nợ*, *Lịch sử thanh toán*). Khách có thể xuất toàn bộ hoặc theo bộ lọc đang xem. Admin mặc định chỉ thấy số tổng hợp (không hiện mã chứng từ, ghi chú hay email người ghi nhận); khi mở chi tiết đợt trả hoặc xuất Excel, admin phải nhập lý do 5–300 ký tự để ghi vào **Nhật ký** trước khi trả dữ liệu.
 - **API công nợ**: Khách dùng `GET /api/v1/payables` (thêm `?includePayments=true` khi xuất), `GET /api/v1/payables/{runId}`, `POST /api/v1/payables/{runId}/due-date` và `POST /api/v1/payables/{runId}/payments`. Admin dùng `GET /api/v1/admin/companies/{id}/payables`, `POST /api/v1/admin/companies/{id}/payables/{runId}` và `POST /api/v1/admin/companies/{id}/payables/export` (hai POST yêu cầu `reason`).
 
@@ -214,7 +216,15 @@ Bốn vai trò khách đều tra cứu lịch sử, so sánh, xem chi phí và n
 - **Phê duyệt** liệt kê phiên mới nhất của từng nhà thầu theo tháng. **Lịch sử** cho mở lại trạng thái của cả phiên đã bị thay thế. Phiên cũ thiếu nhật ký người lập được giữ để tra cứu. Cần nộp lại hai bảng thành phiên mới nếu muốn duyệt.
 - Tiền đề nghị cộng tất cả dòng kê nếu có đủ cột tiền. Giá hợp đồng lấy theo bộ giá gắn với phiên lúc lưu. Không gợi ý tổng theo hợp đồng khi thiếu hợp đồng hoặc có mã trùng, thiếu một bên. Khác với bảng kiểm tra hợp đồng chỉ cộng các mã đủ điều kiện.
 - Số chốt là số đồng nguyên dương, tối đa 22 chữ số. Nhập 240000 hoặc 240.000. Cần giải trình 5–300 ký tự nếu đổi số gợi ý, có sai khác từng dòng, thiếu giá, thiếu tiền hay thiếu căn cứ. Trả về luôn cần lý do. Mã chứng từ dài 1–80 ký tự, nhật ký lưu thời điểm ghi nhận theo giờ máy chủ và hiển thị theo giờ Việt Nam. Tránh ghi thông tin cá nhân của lao động hoặc bí mật vào ghi chú.
-- API khách dùng `GET` và `POST /api/v1/reconciliations/{runId}/approval`. Khi ghi, gửi trạng thái đang xem trong `from` và một thao tác `confirm`, `return`, `approve` hoặc `pay` trong `action`. Chỉ `confirm` nhận `amount` dạng chuỗi chữ số, chỉ `approve` nhận `dueDate` tùy chọn, chỉ `pay` nhận `reference` để tất toán phần còn lại. Nếu phiên vừa đổi hoặc có người thao tác trước, chọn **Tải lại** và kiểm tra nhật ký trước khi tiếp tục.
+- API khách dùng `GET` và `POST /api/v1/reconciliations/{runId}/approval`. Khi ghi, gửi trạng thái đang xem trong `from` và thao tác trong `action`. Dùng `confirm` với `amount` dạng chuỗi chữ số, `return` để trả về, `approve` với `dueDate` tùy chọn, hoặc `pay` với `reference` và `expectedSequence` để tất toán.
+- Khi ghi một đợt qua `POST /api/v1/payables/{runId}/payments` hoặc tất toán qua `pay`, gửi `expectedSequence` bằng số đợt đã ghi tại thời điểm xem số dư (`paymentCount`). Lần đầu là 0. Riêng `pay` từ phiên bản cũ thiếu trường này được hiểu là 0, nên chỉ có thể tất toán khi chưa có đợt nào. Máy chủ kiểm tra trong giao dịch đang khóa nhà thầu.
+
+| Phản hồi | Cách xử lý |
+| --- | --- |
+| `409 stale_sequence` | Tải lại danh sách, kiểm tra số dư và yêu cầu người dùng xác nhận lại. Không tự gửi lại |
+| `409 duplicate_reference` | Đối chiếu chứng từ với các đợt đã ghi của đúng khoản công nợ |
+| `400 future_paid_date` | Kiểm tra ngày thanh toán thực tế. Dùng hạn thanh toán để ghi ngày dự kiến |
+
 - Đổi vai trò qua `POST /api/v1/admin/users/{id}/work-role`. Chỉ admin được cấp một trong bốn giá trị `Owner`, `Reconciler`, `Manager`, `Accountant` trong `workRole`. Trường `role` cũ phân biệt khách với admin. Quyền nghiệp vụ của khách dựa trên `workRole`.
 
 ## Chi phí theo tháng

@@ -1,8 +1,8 @@
-import {useEffect,useMemo,useState} from 'react'
+import {useEffect,useId,useMemo,useState} from 'react'
 import {Check,FileCheck2,History,RefreshCw,Undo2,Wallet} from 'lucide-react'
 import {request,type Run} from './api.ts'
 import type {Account} from './Auth.tsx'
-import {classifyPayable,dueLabel,formatDate,payableStatusNames} from './payables.ts'
+import {classifyPayable,dueLabel,formatDate,payableStatusNames,paymentReferenceError} from './payables.ts'
 import {cash,monthLabel} from './pricing.ts'
 import {actionsFor,latestRuns,roleNames,settlement,stateNames,type ApprovalEntry,type ApprovalState,type ReviewInfo} from './approval.ts'
 import './approvals.css'
@@ -103,6 +103,8 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
   const [input,setInput]=useState(basis.expected??'')
   const [note,setNote]=useState('')
   const [reference,setReference]=useState('')
+  const referenceErrorId=useId()
+  const referenceError=paymentReferenceError(reference,payments??[])
   const [dueDate,setDueDate]=useState('')
   const {amount,explain}=settlement(input,basis)
   const actionable=choices.confirm||approve||correct||pay
@@ -117,6 +119,7 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
     void task(async()=>{
       const result=await request<{state:ApprovalState}>(route,{action,from:state,note:note.trim()||undefined,
         amount:action==='confirm'?amount:undefined,reference:action==='pay'?reference.trim():undefined,
+        expectedSequence:action==='pay'?payable?.paymentCount:undefined,
         dueDate:action==='approve'?(dueDate||undefined):undefined})
       saved(result.state)
       try{await refresh()}catch(error){onSaved();throw error}
@@ -164,8 +167,10 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
         <input type="date" value={dueDate} min="2000-01-01" max="9998-12-31" onChange={e=>setDueDate(e.target.value)}/>
         <span>Có thể đặt ngay khi duyệt hoặc cập nhật sau tại mục Công nợ.</span></label>}
       {pay&&<label>Mã chứng từ thanh toán đủ {payable&&BigInt(payable.paidAmount)>0n?'phần còn lại ('+cash(payable.remainingAmount)+')':''}
-        <input value={reference} maxLength={80} onChange={e=>setReference(e.target.value)} placeholder="Ví dụ PC-001"/>
-        <span>Bấm nút bên dưới để ghi nhận tất toán phần còn lại. Muốn thanh toán từng phần, mở mục Công nợ.</span></label>}
+        <input value={reference} maxLength={80} aria-invalid={!!referenceError} aria-describedby={referenceError?referenceErrorId:undefined}
+          onChange={e=>setReference(e.target.value)} placeholder="Ví dụ PC-001"/>
+        {referenceError?<span id={referenceErrorId} className="field-error" role="alert">{referenceError}</span>:
+          <span>Để trả từng phần, mở mục Công nợ.</span>}</label>}
       <label>{choices.confirm&&explain?'Giải trình bắt buộc khi xác nhận':'Ghi chú'}
         <input maxLength={300} value={note} placeholder={correct?'Cần ít nhất 5 ký tự khi trả về':'Nhập ghi chú'} onChange={e=>setNote(e.target.value)}/>
         {(correct||choices.confirm&&explain)&&<span>Cần ít nhất 5 ký tự {correct&&choices.confirm&&explain?'khi trả về hoặc xác nhận':correct?'khi trả về':'để giải trình'}.</span>}
@@ -174,7 +179,7 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
         {correct&&<button type="button" disabled={!enough} onClick={()=>send('return')}><Undo2/>Yêu cầu điều chỉnh</button>}
         {choices.confirm&&<button type="button" className="primary" disabled={!amount||explain&&!enough} onClick={()=>send('confirm')}><Check/>Xác nhận số chốt</button>}
         {approve&&<button type="button" className="primary" onClick={()=>send('approve')}><Check/>Duyệt và khóa kỳ</button>}
-        {pay&&<button type="button" className="primary" disabled={!reference.trim()} onClick={()=>send('pay')}><Check/>
+        {pay&&<button type="button" className="primary" disabled={!payable||!reference.trim()||!!referenceError} onClick={()=>send('pay')}><Check/>
           {payable&&BigInt(payable.paidAmount)>0n?'Tất toán phần còn lại ('+cash(payable.remainingAmount)+')':'Ghi nhận đã thanh toán'}
         </button>}
       </div>

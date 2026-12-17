@@ -8,7 +8,7 @@ Nếu một nhà thầu kê cao 10.000 đ cho người thứ nhất và kê th�
 
 [Thử bằng Excel mẫu](#thử-một-kỳ-với-bốn-mã-nhân-viên) · [Cài trên Windows](#cài-trên-windows) · [Vận hành và API](docs/van-hanh.md) · [Vercel Cloud](docs/vercel.md) · [OTP](docs/otp.md) · [HTTPS](docs/https.md) · [Sao lưu](docs/backup.md)
 
-> Bản hiện tại chạy cục bộ trên Windows. Dùng dữ liệu giả hoặc đã ẩn danh khi thử. Kế toán ghi nhận khoản đã trả bên ngoài ứng dụng. VendorCheck chưa chuyển tiền qua ngân hàng.
+> VendorCheck chạy cục bộ trên Windows hoặc trên Vercel với Neon Postgres. Dùng dữ liệu giả hoặc đã ẩn danh khi thử. Kế toán ghi nhận khoản đã trả bên ngoài ứng dụng. VendorCheck chưa chuyển tiền qua ngân hàng.
 
 ## Một kỳ đối soát diễn ra thế nào?
 
@@ -72,6 +72,12 @@ Từ kết quả đã lưu, chọn **Xem phê duyệt**. Đối chiếu tiền n
 | Đã thanh toán | Tra cứu số tiền, các đợt thanh toán, chứng từ, người thao tác, thời gian và ghi chú trong nhật ký |
 
 Hệ thống chặn tự duyệt kể cả khi người lập vừa đổi vai trò. Mục **Công nợ** tổng hợp tổng tiền phải trả, đã thanh toán, còn phải trả, công nợ quá hạn (so hạn thanh toán với ngày hiện tại theo giờ Việt Nam), cho phép ghi nhận nhiều đợt thanh toán kèm mã chứng từ và xuất báo cáo công nợ Excel 4 trang tính. Chưa hỗ trợ hoàn tiền, mở lại kỳ đã duyệt hay chuyển khoản ngân hàng. Phiên cũ thiếu nhật ký người lập chỉ dùng để tra cứu.
+
+**Khi ghi nhận thanh toán**
+
+- Nhập ngày đã trả theo giờ Việt Nam, từ hôm nay trở về trước. Hạn thanh toán có thể ở tương lai.
+- Mỗi chứng từ chỉ dùng một lần trong cùng khoản công nợ. `PC-01` và `pc-01` được xem là cùng mã. Có thể dùng lại mã đó ở khoản công nợ khác.
+- Nếu người khác vừa ghi thêm một đợt, bấm **Tải lại**, kiểm tra lịch sử và xác nhận lại số dư. Ví dụ, nếu khoản 240.000 đ đã được trả 100.000 đ, người tất toán cần xác nhận lại 140.000 đ trên màn hình mới.
 
 ### 4. Tra cứu và theo dõi chi phí
 
@@ -178,4 +184,4 @@ npm.cmd run test:api
 
 Bài API cần cụm PostgreSQL local đang chạy và các cổng 5191–5193 trống. Nó tạo database tạm, dùng SMTP và SMS giả lập, sau đó dọn dữ liệu thử. Kiểm tra [tiến trình API](https://127.0.0.1:5189/api/health) và [kết nối database](https://127.0.0.1:5189/api/health/database) khi chạy ứng dụng.
 
-Xem [sổ tay vận hành](docs/van-hanh.md) để tra cứu hợp đồng API, cách mở bảng PostgreSQL, giới hạn nhập tệp và các tình huống đối soát. Bản phát triển dùng HTTPS cục bộ và Vite. Chưa kiểm thử tải sản xuất hay triển khai Internet.
+Xem [sổ tay vận hành](docs/van-hanh.md) để tra cứu hợp đồng API, cách mở bảng PostgreSQL, giới hạn nhập tệp và các tình huống đối soát. Bản phát triển dùng HTTPS cục bộ và Vite. Xem [cấu hình Vercel và Neon](docs/vercel.md) khi chạy trên cloud. Chưa kiểm thử tải sản xuất.

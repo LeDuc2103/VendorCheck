@@ -101,8 +101,10 @@ public sealed class PayablesController(VendorCheckDbContext db) : ControllerBase
         if (!decimal.TryParse(input.Amount, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
             || value <= 0 || input.Amount.Any(c => !char.IsAsciiDigit(c)))
             return BadRequest();
-        var paidDate = input.PaidDate ?? AccessScope.Today;
+        var today = AccessScope.Today;
+        var paidDate = input.PaidDate ?? today;
         if (!Payables.ValidDate(paidDate)) return BadRequest();
+        if (paidDate > today) return BadRequest(new { code = "future_paid_date" });
 
         var tenant = actor.TenantId;
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -116,9 +118,8 @@ public sealed class PayablesController(VendorCheckDbContext db) : ControllerBase
         if (payable.PaidAt != null || payable.PaidAmount >= payable.TotalAmount)
             return Conflict(new { code = "already_paid" });
 
-        var currentSeq = await Payables.LastSequence(db, tenant, runId);
-        if (currentSeq != expectedSeq)
-            return Conflict(new { code = "stale_sequence", currentSequence = currentSeq });
+        var (currentSeq, conflict) = await Payables.CheckPayment(db, payable, expectedSeq, reference);
+        if (conflict != null) return Conflict(new { code = conflict, currentSequence = currentSeq });
 
         var remaining = payable.TotalAmount - payable.PaidAmount;
         if (value > remaining)

@@ -358,7 +358,7 @@ test('phê duyệt tách người lập và người xác nhận khỏi người
   const confirm={action:'confirm',from:'Pending',amount:'240000'}
   const explain={...confirm,note:'Đã kiểm tra giá đã ký'}
   const approve={action:'approve',from:'Confirmed'}
-  const pay={action:'pay',from:'Approved',reference:'PC-12'}
+  const pay={action:'pay',from:'Approved',reference:'PC-12',expectedSequence:0}
   await request(first,maker.session,explain,409)
   assert.equal((await info(first)).latest,false)
   await request(p,'',undefined,401)
@@ -393,11 +393,13 @@ test('phê duyệt tách người lập và người xác nhận khỏi người
   const promoted=await login(maker.email,maker.pass)
   await request(current,promoted,approve,403)
   await request(current,manager.session,{...approve,amount:'1'},400)
+  await request(current,manager.session,{...approve,expectedSequence:0},400)
   await request(current,manager.session,approve)
   await request(url,owner.session,rows,409)
   await request(current,manager.session,{action:'return',from:'Approved',note:'Trả lại'},409)
   await request(current,manager.session,pay,403)
   await request(current,book.session,{...pay,reference:'   '},400)
+  await request(current,book.session,{...pay,expectedSequence:-1},400)
   await request(current,book.session,{...pay,amount:'1'},400)
   const race=await Promise.all([1,2].map(()=>fetch(api+'/v1/'+current,{method:'POST',
     headers:{...headers(),Cookie:book.session},body:JSON.stringify(pay)})))
@@ -421,7 +423,7 @@ test('phê duyệt tách người lập và người xác nhận khỏi người
   assert.ok(actions.some((e:any)=>e.targetId===next.runId&&e.reason==='Tra chứng từ'))
 })
 
-test('quản lý công nợ nhà thầu, hạn thanh toán, quá hạn, thanh toán từng phần và nhật ký admin',async()=>{
+test('quản lý công nợ nhà thầu, hạn thanh toán, quá hạn, thanh toán từng phần và nhật ký admin',async t=>{
   const id=(await post('companies',{name:'Payables Co',plan:'Pro',accessUntil:'2099-12-31'})).tenantId
   const path='companies/'+id
   async function member(workRole:string){
@@ -481,10 +483,38 @@ test('quản lý công nợ nhà thầu, hạn thanh toán, quá hạn, thanh to
   await request('payables/'+run1+'/payments',book.session,{amount:'100000',reference:'  ',expectedSequence:0},400)
   await request('payables/'+run1+'/payments',book.session,{amount:'100000',reference:'UNC-1'},400)
 
+  const reviewPath='reconciliations/'+run1+'/approval'
+  const before=await (await request(reviewPath,owner.session)).json()
+  const tomorrow=new Date(Date.parse(before.today+'T00:00:00Z')+86400000).toISOString().slice(0,10)
+  await request('payables/'+run1+'/due-date',manager.session,{dueDate:tomorrow})
+  const future=await request('payables/'+run1+'/payments',book.session,
+    {amount:'240000',reference:'UNC-001',paidDate:tomorrow,expectedSequence:0},400)
+  assert.equal((await future.json()).code,'future_paid_date')
+
   // Tranche 1 (partial).
   const t1=await (await request('payables/'+run1+'/payments',book.session,
     {amount:'100000',paidDate:'2026-05-15',reference:'UNC-001',note:'Đợt 1',expectedSequence:0})).json()
   assert.deepEqual([t1.sequence,t1.paidAmount,t1.remainingAmount,t1.status,t1.state],[1,'100000','140000','Partial','Approved'])
+
+  await t.test('hai màn hình chặn trùng chứng từ và tất toán từ số dư cũ',async()=>{
+    const pay={action:'pay',from:'Approved',reference:'UNC-NEW'}
+    assert.equal(before.payable.remainingAmount,'240000')
+    for(const input of [pay,{...pay,expectedSequence:before.payable.paymentCount}]){
+      const stale=await request(reviewPath,owner.session,input,409)
+      assert.deepEqual(await stale.json(),{code:'stale_sequence',currentSequence:1})
+    }
+    const dup=await request('payables/'+run1+'/payments',book.session,
+      {amount:'100000',paidDate:'2026-05-15',reference:'UNC-001',expectedSequence:1},409)
+    assert.equal((await dup.json()).code,'duplicate_reference')
+    const duplicateFull=await request(reviewPath,owner.session,
+      {...pay,reference:'  unc-001 ',expectedSequence:1},409)
+    assert.equal((await duplicateFull.json()).code,'duplicate_reference')
+    const after=await (await request(reviewPath,owner.session)).json()
+    assert.deepEqual(after.events,before.events)
+    assert.equal(after.payments.length,1)
+    assert.equal(after.payable.remainingAmount,'140000')
+    assert.equal(after.payable.dueDate,tomorrow)
+  })
 
   // Simultaneous partial payment race with same expectedSequence=1 must accept only one.
   const race=await Promise.all([1,2].map(i=>fetch(api+'/v1/payables/'+run1+'/payments',{
@@ -497,6 +527,11 @@ test('quản lý công nợ nhà thầu, hạn thanh toán, quá hạn, thanh to
   assert.equal(afterRace.item.paidAmount,'170000')
   assert.equal(afterRace.item.remainingAmount,'70000')
   assert.equal(afterRace.item.status,'Partial')
+
+  // A reference from any previous tranche of this payable is still in use.
+  const oldRef=await request('payables/'+run1+'/payments',owner.session,
+    {amount:'1',reference:'  unc-001 ',expectedSequence:2},409)
+  assert.equal((await oldRef.json()).code,'duplicate_reference')
 
   // Final tranche settles run1 and transitions ApprovalEvents to Paid.
   const t3=await (await request('payables/'+run1+'/payments',owner.session,
@@ -514,14 +549,17 @@ test('quản lý công nợ nhà thầu, hạn thanh toán, quá hạn, thanh to
   // Period 2: partial payment via Payables API + settle remaining via ApprovalsController pay.
   await request('payables/'+run2+'/payments',book.session,
     {amount:'4000000000000000',paidDate:'2026-06-10',reference:'BIG-1',expectedSequence:0})
-  await request('reconciliations/'+run2+'/approval',book.session,{action:'pay',from:'Approved',reference:'BIG-2'})
+  // A different payable may use the same reference. Settle using the refreshed payment count.
+  const refreshed=await (await request('reconciliations/'+run2+'/approval',book.session)).json()
+  await request('reconciliations/'+run2+'/approval',book.session,
+    {action:'pay',from:'Approved',reference:'UNC-001',expectedSequence:refreshed.payable.paymentCount})
   const bigDetail=await (await request('payables/'+run2,owner.session)).json()
   assert.equal(bigDetail.item.status,'Paid')
   assert.equal(bigDetail.item.paidAmount,'9007199254740993')
   assert.equal(bigDetail.item.remainingAmount,'0')
   assert.deepEqual(bigDetail.payments.map((p:any)=>[p.sequence,p.amount,p.reference]),[
     [1,'4000000000000000','BIG-1'],
-    [2,'5007199254740993','BIG-2']
+    [2,'5007199254740993','UNC-001']
   ])
 
   // Export ledger for customer.

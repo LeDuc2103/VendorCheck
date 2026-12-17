@@ -36,23 +36,22 @@ export async function request<T>(path:string,data?:object):Promise<T>{
       502:'Chưa gửi được OTP. Kiểm tra dịch vụ gửi rồi thử lại.',
       503:'Chưa cấu hình kênh gửi OTP. Hãy chạy otp.bat trên máy chủ.',
       409:'Email hoặc mã đã tồn tại, hoặc dữ liệu vừa thay đổi. Hãy tải lại để kiểm tra.'}
-    if(path.endsWith('/approval')){
-      if(result.status===409) throw Error('Phiên vừa thay đổi hoặc đã bị thay thế. Hãy tải lại để kiểm tra.')
-      if(result.status===400) throw Error('Kiểm tra số tiền, hạn thanh toán, lý do giải trình và mã chứng từ.')
+    const approval=path.endsWith('/approval')
+    const payable=path.includes('/payables') || path.startsWith('payables')
+    if((approval||payable)&&result.status===409){
+      const conflict=await result.json().catch(()=>null)
+      if(conflict?.code==='already_paid') throw Error('Kỳ công nợ này đã thanh toán đủ.')
+      if(conflict?.code==='stale_sequence') throw Error('Số dư vừa thay đổi. Bấm Tải lại, kiểm tra các đợt đã trả và xác nhận lại số tiền.')
+      if(conflict?.code==='duplicate_reference') throw Error('Mã chứng từ đã dùng cho khoản công nợ này. Hãy kiểm tra lịch sử thanh toán.')
+      throw Error(approval?'Phiên vừa thay đổi hoặc đã bị thay thế. Hãy tải lại để kiểm tra.':'Công nợ vừa thay đổi. Hãy tải lại để kiểm tra.')
     }
-    if(path.includes('/payables') || path.startsWith('payables')){
-      if(result.status===409){
-        const conflict=await result.json().catch(()=>null)
-        if(conflict?.code==='already_paid') throw Error('Kỳ công nợ này đã thanh toán đủ.')
-        if(conflict?.code==='stale_sequence') throw Error('Danh sách thanh toán vừa thay đổi. Hãy tải lại trước khi ghi nhận.')
-        throw Error('Công nợ vừa thay đổi. Hãy tải lại để kiểm tra.')
-      }
-      if(result.status===400){
-        const bad=await result.json().catch(()=>null)
-        if(bad?.code==='overpay'&&bad.remaining)
-          throw Error('Số tiền thanh toán vượt quá số dư còn phải trả ('+BigInt(bad.remaining).toLocaleString('vi-VN')+' đ).')
-        throw Error('Kiểm tra lại số tiền, ngày thanh toán, hạn thanh toán hoặc mã chứng từ.')
-      }
+    if(approval&&result.status===400) throw Error('Kiểm tra số tiền, hạn thanh toán, lý do giải trình và mã chứng từ.')
+    if(payable&&result.status===400){
+      const bad=await result.json().catch(()=>null)
+      if(bad?.code==='future_paid_date') throw Error('Ngày thanh toán thực tế không được sau hôm nay theo giờ Việt Nam.')
+      if(bad?.code==='overpay'&&bad.remaining)
+        throw Error('Số tiền thanh toán vượt quá số dư còn phải trả ('+BigInt(bad.remaining).toLocaleString('vi-VN')+' đ).')
+      throw Error('Kiểm tra lại số tiền, ngày thanh toán, hạn thanh toán hoặc mã chứng từ.')
     }
     if(result.status===409 && path.startsWith('reconciliations?')){
       const conflict=await result.json().catch(()=>null)

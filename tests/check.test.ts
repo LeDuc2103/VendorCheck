@@ -1,6 +1,6 @@
 import {actionsFor,latestRuns,settlement,type ReviewInfo} from '../frontend/approval.ts'
 import {costSeries,parseThreshold,type Cost} from '../frontend/costs.ts'
-import {analyzePayables,classifyPayable,dueLabel,filterPayables,parsePaymentAmount,type PayableItem,type PaymentTranche} from '../frontend/payables.ts'
+import {analyzePayables,classifyPayable,dueLabel,filterPayables,parsePaymentAmount,paymentReferenceError,type PayableItem,type PaymentTranche} from '../frontend/payables.ts'
 import {compareVersions} from '../frontend/versions.ts'
 import {payableReport,versionReport} from '../frontend/excel.ts'
 import ExcelJS from 'exceljs'
@@ -35,6 +35,14 @@ test('chỉ hiện thao tác đúng vai trò và phiên mới nhất, tiền ngu
   assert.equal(actionsFor(info,'Owner','a').correct,false)
   info.events.push({...entry,step:3,state:'Paid',actorId:'d',amount:basis.expected})
   assert.equal(actionsFor(info,'Owner','a').pay,false)
+})
+
+test('nhận biết mã chứng từ trùng trong một khoản, chỉ rõ đúng đợt đã trả',()=>{
+  const paid=[{reference:'PC-01',sequence:1},{reference:'Đợt-02',sequence:2}]
+  assert.match(paymentReferenceError('  pc-01  ',paid)??'',/#1/)
+  assert.match(paymentReferenceError('ĐỢT-02'.normalize('NFD'),paid)??'',/#2/)
+  assert.equal(paymentReferenceError('PC-010',paid),null)
+  assert.equal(paymentReferenceError('PC-01',[]),null)
 })
 
 test('hai mẫu Excel, phân loại, số tiền và xuất lại',async()=>{

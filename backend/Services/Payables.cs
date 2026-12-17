@@ -121,9 +121,20 @@ public static class Payables
             p.Note, p.ActorId, p.ActorEmail, p.WorkRole, p.CreatedAt)).ToArray();
     }
 
-    public static async Task<int> LastSequence(VendorCheckDbContext db, Guid tenantId, Guid runId) =>
-        await db.VendorPayments.Where(p => p.TenantId == tenantId && p.RunId == runId)
-            .Select(p => (int?)p.Sequence).MaxAsync() ?? 0;
+    // Both payment routes hold the vendor lock until commit. Tranches are append-only, numbered from 1.
+    public static async Task<(int CurrentSequence, string? Conflict)> CheckPayment(
+        VendorCheckDbContext db, VendorPayable payable, int expectedSequence, string reference)
+    {
+        var references = await db.VendorPayments
+            .Where(p => p.TenantId == payable.TenantId && p.RunId == payable.RunId)
+            .Select(p => p.Reference).ToArrayAsync();
+        if (references.Length != expectedSequence) return (references.Length, "stale_sequence");
+
+        var key = reference.Trim().Normalize();
+        if (references.Any(r => string.Equals(r.Trim().Normalize(), key, StringComparison.OrdinalIgnoreCase)))
+            return (references.Length, "duplicate_reference");
+        return (references.Length, null);
+    }
 
     public static VendorPayment Entry(Account actor, Guid runId, int sequence, decimal amount,
         DateOnly paidDate, string reference, string? note) => new()

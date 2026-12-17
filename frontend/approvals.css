@@ -25,6 +25,8 @@
 .approval-history,.approval-panel{overflow-wrap:anywhere}
 .decision label input,.decision label span{font-weight:400}
 .decision label span{font-size:13px}
+.decision input[aria-invalid="true"]{border-color:#b83318;background:#fff5f2}
+.decision label .field-error{color:#a82a12;font-weight:500}
 .approval-history{border-top:1px solid #dfe7ec;margin-top:20px;padding-top:18px}
 .approval-history h2 svg{width:19px}
 .approval-history ol{list-style:none;margin:16px 0 0 6px;padding:0}

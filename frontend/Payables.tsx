@@ -5,7 +5,7 @@ import type {Account} from './Auth.tsx'
 import {roleNames} from './approval.ts'
 import type {RunRef} from './costs.ts'
 import {
-  analyzePayables,dueLabel,filterPayables,formatDate,parsePaymentAmount,
+  analyzePayables,dueLabel,filterPayables,formatDate,parsePaymentAmount,paymentReferenceError,
   payableFilterNames,payableStatusNames,
   type PayableDetailResponse,type PayableFilter,type PayableItem,type PayablesResponse,type PayableView,type PaymentTranche
 } from './payables.ts'
@@ -409,6 +409,7 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
   const payFormHeading=useId()
   const amountErrorId=useId()
   const amountHintId=useId()
+  const referenceErrorId=useId()
 
   useEffect(()=>{
     if(isAdmin) return
@@ -431,6 +432,7 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
   const liveToday=detail?.today??today
   const liveView=useMemo(()=>analyzePayables([liveItem],liveToday).views[0],[liveItem,liveToday])
   const payments=detail?.payments??[]
+  const referenceError=paymentReferenceError(reference,payments)
   const parsedPay=parsePaymentAmount(payAmount,liveView.remaining)
   const showPayError=payTouched && !!parsedPay.error
 
@@ -462,6 +464,7 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
     if(!parsedPay.amount){setError(parsedPay.error??'Kiểm tra số tiền thanh toán.');return}
     const cleanRef=reference.trim()
     if(!cleanRef){setError('Nhập mã chứng từ thanh toán.');return}
+    if(referenceError)return
     const paying=BigInt(parsedPay.amount)
     const isFull=paying===liveView.remaining
     const title=item.code+' · '+item.vendor+' · kỳ '+monthLabel(item.month)
@@ -565,19 +568,22 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
                 <button type="button" onClick={()=>{setPayAmount(liveView.remaining.toString());setPayTouched(false)}}>Trả hết phần còn lại</button>
               </div>
               <label>Ngày thanh toán thực tế
-                <input type="date" name="paidDate" value={payDate} required min="2000-01-01" max="9998-12-31"
+                <input type="date" name="paidDate" value={payDate} required min="2000-01-01" max={liveToday}
                   onChange={e=>setPayDate(e.target.value)}/>
+                <span>Chọn ngày đến hết {formatDate(liveToday)} theo giờ Việt Nam.</span>
               </label>
               <label>Mã chứng từ thanh toán
                 <input name="reference" value={reference} maxLength={80} required autoCorrect="off" spellCheck={false}
+                  aria-invalid={!!referenceError} aria-describedby={referenceError?referenceErrorId:undefined}
                   onChange={e=>setReference(e.target.value)} placeholder="Ví dụ UNC-001 hoặc PC-12"/>
+                {referenceError&&<span id={referenceErrorId} className="field-error" role="alert">{referenceError}</span>}
               </label>
               <label>Ghi chú đợt thanh toán (tùy chọn)
                 <input name="payNote" value={payNote} maxLength={300} onChange={e=>setPayNote(e.target.value)}
                   placeholder="Ví dụ: Thanh toán đợt 1 theo hợp đồng"/>
               </label>
               <div className="buttons">
-                <button type="submit" className="primary">
+                <button type="submit" className="primary" disabled={!!referenceError}>
                   <Check/>
                   {parsedPay.amount
                     ?(BigInt(parsedPay.amount)===liveView.remaining

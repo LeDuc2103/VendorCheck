@@ -19,7 +19,7 @@ public sealed class ApprovalsController(VendorCheckDbContext db) : ControllerBas
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public record Decision([Required] string Action, [Required] string From,
         [MaxLength(22)] string? Amount = null, [MaxLength(300)] string? Note = null,
-        [MaxLength(80)] string? Reference = null, DateOnly? DueDate = null);
+        [MaxLength(80)] string? Reference = null, DateOnly? DueDate = null, int? ExpectedSequence = null);
 
     [HttpGet]
     public async Task<IActionResult> Get(Guid id)
@@ -47,7 +47,7 @@ public sealed class ApprovalsController(VendorCheckDbContext db) : ControllerBas
         var reference = input.Reference?.Trim();
         if (input.Note?.Any(char.IsControl) == true || input.Reference?.Any(char.IsControl) == true ||
             input.Amount != null && input.Action != "confirm" ||
-            input.Reference != null && input.Action != "pay" ||
+            (input.Reference != null || input.ExpectedSequence != null) && input.Action != "pay" ||
             input.DueDate != null && (input.Action != "approve" || !Payables.ValidDate(input.DueDate.Value)))
             return BadRequest();
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -94,13 +94,15 @@ public sealed class ApprovalsController(VendorCheckDbContext db) : ControllerBas
             case "pay":
                 if (!WorkRoles.CanPay(actor.WorkRole)) return Forbid();
                 if (last.State != "Approved") return Conflict();
-                if (string.IsNullOrEmpty(reference)) return BadRequest();
+                if (string.IsNullOrEmpty(reference) || input.ExpectedSequence < 0) return BadRequest();
                 var payable = await db.VendorPayables.FindAsync(tenant, id);
                 if (payable == null || payable.PaidAt != null || payable.PaidAmount >= payable.TotalAmount)
                     return Conflict();
+                // Legacy clients can only settle a payable with no prior payments.
+                var (currentSeq, conflict) = await Payables.CheckPayment(db, payable, input.ExpectedSequence ?? 0, reference);
+                if (conflict != null) return Conflict(new { code = conflict, currentSequence = currentSeq });
                 var remaining = payable.TotalAmount - payable.PaidAmount;
-                var nextSeq = await Payables.LastSequence(db, tenant, id) + 1;
-                db.Add(Payables.Entry(actor, id, nextSeq, remaining, AccessScope.Today, reference, note));
+                db.Add(Payables.Entry(actor, id, currentSeq + 1, remaining, AccessScope.Today, reference, note));
                 payable.PaidAmount = payable.TotalAmount;
                 payable.PaidAt = DateTimeOffset.UtcNow;
                 amount = payable.TotalAmount;
