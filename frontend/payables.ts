@@ -245,6 +245,10 @@ export function filterPayables(views:PayableView[],filter:PayableFilter,vendorId
   })
 }
 
+export function selectedPayable(filtered:PayableView[],selectedId:string):PayableView|undefined{
+  return selectedId?filtered.find(v=>v.item.runId===selectedId):filtered[0]
+}
+
 export function paymentReferenceError(input:string,payments:Pick<PaymentTranche,'reference'|'sequence'>[]){
   const key=input.trim().normalize().toUpperCase()
   if(!key)return null

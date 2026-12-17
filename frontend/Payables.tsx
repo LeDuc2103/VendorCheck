@@ -5,7 +5,7 @@ import type {Account} from './Auth.tsx'
 import {roleNames} from './approval.ts'
 import type {RunRef} from './costs.ts'
 import {
-  analyzePayables,dueLabel,filterPayables,formatDate,parsePaymentAmount,paymentReferenceError,
+  analyzePayables,dueLabel,filterPayables,formatDate,parsePaymentAmount,paymentReferenceError,selectedPayable,
   payableFilterNames,payableStatusNames,
   type PayableDetailResponse,type PayableFilter,type PayableItem,type PayablesResponse,type PayableView,type PaymentTranche
 } from './payables.ts'
@@ -83,12 +83,7 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
     ()=>data?analyzePayables(filtered.map(v=>v.item),data.today):null,
     [data,filtered]
   )
-  const selectedView=useMemo(
-    ()=>filtered.find(v=>v.item.runId===selectedId)
-      ??analysis?.views.find(v=>v.item.runId===selectedId)
-      ??filtered[0],
-    [filtered,analysis,selectedId]
-  )
+  const selectedView=useMemo(()=>selectedPayable(filtered,selectedId),[filtered,selectedId])
 
   function reload(){
     setRevision(n=>n+1)
@@ -312,6 +307,7 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
           </div>}
         </article>:<article className="payable-card">
           <div className="line"><h2 id={headingId}><Receipt/>Danh sách công nợ theo kỳ</h2></div>
+          {!selectedView&&filtered.length>0&&<p role="status">Kỳ đã chọn không còn trong danh sách. Chọn một kỳ để xem chi tiết.</p>}
           {!filtered.length?<p className="empty">Không có kỳ công nợ phù hợp bộ lọc.</p>:
           <div className="payable-table-wrap" tabIndex={0} role="region" aria-labelledby={headingId}>
             <table className="payable-table">

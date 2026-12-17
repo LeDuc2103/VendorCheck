@@ -1,6 +1,6 @@
 import {actionsFor,latestRuns,settlement,type ReviewInfo} from '../frontend/approval.ts'
 import {costSeries,parseThreshold,type Cost} from '../frontend/costs.ts'
-import {analyzePayables,classifyPayable,dueLabel,filterPayables,parsePaymentAmount,paymentReferenceError,type PayableItem,type PaymentTranche} from '../frontend/payables.ts'
+import {analyzePayables,classifyPayable,dueLabel,filterPayables,parsePaymentAmount,paymentReferenceError,selectedPayable,type PayableItem,type PaymentTranche} from '../frontend/payables.ts'
 import {compareVersions} from '../frontend/versions.ts'
 import {payableReport,versionReport} from '../frontend/excel.ts'
 import ExcelJS from 'exceljs'
@@ -303,6 +303,13 @@ test('công nợ tính đúng quá hạn, thanh toán từng phần, số nguyê
   assert.deepEqual(filterPayables(analysis.views,'partial','','').map(v=>v.item.runId),['r1'])
   assert.deepEqual(filterPayables(analysis.views,'open','v2','').map(v=>v.item.runId),['r3'])
   assert.deepEqual(filterPayables(analysis.views,'paid','','10/2026').map(v=>v.item.runId),['r4'])
+  const vendorB=filterPayables(analysis.views,'open','v2','')
+  assert.equal(selectedPayable(vendorB,'r1'),undefined)
+  assert.equal(selectedPayable(vendorB,'r3')?.item.runId,'r3')
+  assert.equal(selectedPayable(vendorB,'')?.item.runId,'r3')
+  assert.equal(selectedPayable(filterPayables(analysis.views,'paid','',''),'r1'),undefined)
+  assert.equal(selectedPayable(filterPayables(analysis.views,'all','','V02'),'r1'),undefined)
+  assert.equal(selectedPayable([],'r1'),undefined)
 
   assert.deepEqual(parsePaymentAmount('500.000',1000000n),{amount:'500000',error:null})
   assert.equal(parsePaymentAmount('1.000.001',1000000n).amount,null)
