@@ -32,6 +32,7 @@ public sealed class OtpConfiguration(IDataProtectionProvider provider)
 
     internal OtpSettings Read()
     {
+        if (LocalDatabase.IsCloud) return ReadFromEnvironment();
         // Isolated test databases can only use the loopback mail and SMS fixtures.
         if (LocalDatabase.Name != "vendorcheck")
             return new(new("sender@example.invalid", "fixture", "admin@example.invalid"),
@@ -39,6 +40,30 @@ public sealed class OtpConfiguration(IDataProtectionProvider provider)
         if (!File.Exists(FileName)) return new();
         var json = protector.Unprotect(File.ReadAllText(FileName));
         return JsonSerializer.Deserialize<OtpSettings>(json) ?? throw new JsonException();
+    }
+
+    private static OtpSettings ReadFromEnvironment()
+    {
+        Gmail? email = null;
+        var sender = Environment.GetEnvironmentVariable("VC_GMAIL_SENDER")?.Trim();
+        var appPassword = Environment.GetEnvironmentVariable("VC_GMAIL_APP_PASSWORD")?.Replace(" ", "").Trim();
+        var adminEmail = Environment.GetEnvironmentVariable("VC_ADMIN_EMAIL")?.Trim();
+        if (string.IsNullOrEmpty(adminEmail)) adminEmail = sender;
+        if (!string.IsNullOrEmpty(sender) && !string.IsNullOrEmpty(appPassword) &&
+            !string.IsNullOrEmpty(adminEmail) && CanReceiveMail(sender) && CanReceiveMail(adminEmail))
+            email = new(sender, appPassword, adminEmail);
+
+        Twilio? sms = null;
+        var sid = Environment.GetEnvironmentVariable("VC_TWILIO_ACCOUNT_SID")?.Trim();
+        var token = Environment.GetEnvironmentVariable("VC_TWILIO_AUTH_TOKEN")?.Trim();
+        var from = Environment.GetEnvironmentVariable("VC_TWILIO_FROM")?.Trim();
+        var adminPhoneRaw = Environment.GetEnvironmentVariable("VC_ADMIN_PHONE")?.Trim();
+        var adminPhone = string.IsNullOrEmpty(adminPhoneRaw) ? null : NormalizePhone(adminPhoneRaw);
+        if (!string.IsNullOrEmpty(sid) && !string.IsNullOrEmpty(token) &&
+            !string.IsNullOrEmpty(from) && adminPhone != null)
+            sms = new(sid, token, from, adminPhone);
+
+        return new(email, sms);
     }
 
     private static string Ask(string prompt)

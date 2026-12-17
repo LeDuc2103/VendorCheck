@@ -311,7 +311,7 @@ public sealed class AdminController(VendorCheckDbContext db, OtpService otp) : C
         if (tenant == null) return NotFound();
         if (!Eligible(tenant, input.Revision, input.Confirmation)) return Conflict();
         var user = await db.Users.SingleAsync(u => u.UserId == Actor.UserId);
-        if (!otp.Verify(user, PurgeScope(tenant), input.ChallengeId, input.Code)) return Forbid();
+        if (!await otp.Verify(user, PurgeScope(tenant), input.ChallengeId, input.Code)) return Forbid();
         await db.SetTenant(id);
         var approved = await db.Database.SqlQuery<bool>(
             $"SELECT public.purge_expired_company({id}, {input.Revision}) AS \"Value\"").SingleAsync();

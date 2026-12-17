@@ -6,7 +6,7 @@ Cuối tháng, bộ phận đối soát nhận bảng kê thanh toán của nhà
 
 Nếu một nhà thầu kê cao 10.000 đ cho người thứ nhất và kê thấp 5.000 đ cho người thứ hai, tổng lệch chỉ còn 5.000 đ. VendorCheck hiển thị riêng hai khoản để người kiểm tra biết cần mở dòng nào và yêu cầu nhà thầu giải thích điều gì.
 
-[Thử bằng Excel mẫu](#thử-một-kỳ-với-bốn-mã-nhân-viên) · [Cài trên Windows](#cài-trên-windows) · [Vận hành và API](docs/van-hanh.md) · [OTP](docs/otp.md) · [HTTPS](docs/https.md) · [Sao lưu](docs/backup.md)
+[Thử bằng Excel mẫu](#thử-một-kỳ-với-bốn-mã-nhân-viên) · [Cài trên Windows](#cài-trên-windows) · [Vận hành và API](docs/van-hanh.md) · [Vercel Cloud](docs/vercel.md) · [OTP](docs/otp.md) · [HTTPS](docs/https.md) · [Sao lưu](docs/backup.md)
 
 > Bản hiện tại chạy cục bộ trên Windows. Dùng dữ liệu giả hoặc đã ẩn danh khi thử. Kế toán ghi nhận khoản đã trả bên ngoài ứng dụng. VendorCheck chưa chuyển tiền qua ngân hàng.
 

@@ -8,6 +8,8 @@ public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> 
     public DbSet<VendorPayable> VendorPayables => Set<VendorPayable>();
     public DbSet<VendorPayment> VendorPayments => Set<VendorPayment>();
     public DbSet<AdminEvent> AdminEvents => Set<AdminEvent>();
+    public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
+    public DbSet<OtpChallengeRow> OtpChallenges => Set<OtpChallengeRow>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
@@ -57,6 +59,22 @@ public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> 
         audit.Property(a => a.Reason).HasMaxLength(300);
         audit.Property(a => a.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
         audit.HasIndex(a => a.CreatedAt);
+
+        var dpKey = model.Entity<DataProtectionKeyRow>();
+        dpKey.HasKey(k => k.KeyId);
+        dpKey.Property(k => k.KeyId).HasMaxLength(64);
+        dpKey.Property(k => k.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+        var otpChallenge = model.Entity<OtpChallengeRow>();
+        otpChallenge.HasKey(o => new { o.UserId, o.Purpose });
+        otpChallenge.Property(o => o.Purpose).HasMaxLength(16);
+        otpChallenge.Property(o => o.ChallengeId).HasMaxLength(32);
+        otpChallenge.Property(o => o.Channel).HasMaxLength(8);
+        otpChallenge.Property(o => o.Destination).HasMaxLength(254);
+        otpChallenge.ToTable(t => t.HasCheckConstraint("otp_challenge_valid", """
+            "Purpose" IN ('login','purge') AND "Channel" IN ('email','sms')
+            AND "Attempts" BETWEEN 0 AND 5 AND "WindowCount" >= 0
+            """));
 
         var vendor = model.Entity<Vendor>();
         vendor.HasKey(v => new { v.TenantId, v.VendorId });

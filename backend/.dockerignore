@@ -1,0 +1,8 @@
+bin/
+obj/
+*.ps1
+*.bat
+*.pgpass
+*.dpapi
+*.protected
+*.log

@@ -21,11 +21,13 @@ public sealed class HealthController : ControllerBase
             // Resolve each table under the application role without returning business data.
             await db.Database.ExecuteSqlRawAsync("""
                 SELECT "Users"."WorkRole", "ApprovalEvents"."State", "Users"."Phone", "Users"."VerifiedRevision", "ReconciliationRuns"."ContractId",
-                    "VendorContracts"."StartMonth", "ReconciliationRows"."NightRate", "VendorPayables"."DueDate", "VendorPayments"."PaidDate"
+                    "VendorContracts"."StartMonth", "ReconciliationRows"."NightRate", "VendorPayables"."DueDate", "VendorPayments"."PaidDate",
+                    "DataProtectionKeys"."KeyId", "OtpChallenges"."ExpiresAt"
                 FROM "ApprovalEvents", "AdminEvents", "Users", "Tenants", "Vendors", "VendorContracts",
-                    "ReconciliationRuns", "ReconciliationRows", "VendorPayables", "VendorPayments" LIMIT 0
+                    "ReconciliationRuns", "ReconciliationRows", "VendorPayables", "VendorPayments",
+                    "DataProtectionKeys", "OtpChallenges" LIMIT 0
                 """, token);
-            return Ok(new { status = "ok", database = "vendorcheck" });
+            return Ok(new { status = "ok", database = LocalDatabase.IsCloud ? "cloud" : "vendorcheck" });
         }
         catch (NpgsqlException)
         {

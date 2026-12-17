@@ -74,7 +74,7 @@ public sealed class AuthService(VendorCheckDbContext db, OtpService otp)
             return new(result.Status, Challenge: result.Challenge, RetryAfter: result.RetryAfter);
         }
         if (input.Channel != null || input.Code == null) return new(400);
-        if (!otp.Verify(user, scope, input.ChallengeId, input.Code)) return new(401);
+        if (!await otp.Verify(user, scope, input.ChallengeId, input.Code)) return new(401);
 
         if (input.NewPassword != null)
         {

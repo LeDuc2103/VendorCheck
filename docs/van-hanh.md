@@ -66,7 +66,7 @@ Nhấn đúp `database.bat` tại thư mục gốc. Cửa sổ psql mở ở ch�
 3. Trong **Parameters**, thêm **Password File**. Chọn đường dẫn đầy đủ tới file `app.pgpass` trong thư mục `%LOCALAPPDATA%\VendorCheck`. Chọn đúng file trong hộp thoại, tránh sao chép nội dung. File này khác với mật khẩu tài khoản đăng nhập web.
 4. Nhấn **Save**, mở **Databases → vendorcheck → Schemas → public → Tables**. Mở **Columns** dưới từng bảng hoặc xem **Properties**. Nếu chưa thấy bảng mới, chuột phải **Tables → Refresh**.
 
-Các bảng gồm doanh nghiệp `Tenants`, tài khoản `Users`, nhà thầu `Vendors`, hợp đồng `VendorContracts`, phiên bản đối soát `ReconciliationRuns`, dòng đã chuẩn hóa `ReconciliationRows`, nhật ký phê duyệt `ApprovalEvents`, công nợ nhà thầu `VendorPayables`, lịch sử đợt thanh toán `VendorPayments`, nhật ký quản trị `AdminEvents` và lịch sử migration `__EFMigrationsHistory`. Row Level Security giới hạn các hàng nhìn thấy. Phiên xem trực tiếp mặc định không có phạm vi tài khoản hoặc doanh nghiệp nên có thể thấy danh sách cột mà không thấy bản ghi. Tránh chia sẻ thông tin kết nối và cột PasswordHash.
+Các bảng gồm doanh nghiệp `Tenants`, tài khoản `Users`, nhà thầu `Vendors`, hợp đồng `VendorContracts`, phiên bản đối soát `ReconciliationRuns`, dòng đã chuẩn hóa `ReconciliationRows`, nhật ký phê duyệt `ApprovalEvents`, công nợ nhà thầu `VendorPayables`, lịch sử đợt thanh toán `VendorPayments`, khóa bảo vệ `DataProtectionKeys`, phiên mã xác thực `OtpChallenges`, nhật ký quản trị `AdminEvents` và lịch sử migration `__EFMigrationsHistory`. Row Level Security giới hạn các hàng nhìn thấy. Phiên xem trực tiếp mặc định không có phạm vi tài khoản hoặc doanh nghiệp nên có thể thấy danh sách cột mà không thấy bản ghi. Tránh chia sẻ thông tin kết nối và cột PasswordHash.
 
 ## Cấu trúc dự án
 
@@ -117,7 +117,7 @@ Cụm PostgreSQL riêng chỉ lắng nghe trên `127.0.0.1:55432`, database `ven
 ### Máy đã cài
 
 - `start.bat` khởi động lại cụm nếu thư mục dữ liệu đã tồn tại, sau đó chạy API và Vite. Khi đóng ứng dụng, PostgreSQL vẫn chạy. Dùng PowerShell ở gốc dự án để dừng riêng cụm này bằng `powershell.exe -NoProfile -File backend/local-db.ps1 stop` hoặc mở lại bằng `powershell.exe -NoProfile -File backend/local-db.ps1 start`.
-- [Kiểm tra database](https://127.0.0.1:5189/api/health/database) kiểm tra kết nối bằng quyền ứng dụng và truy cập cấu trúc của mười bảng ứng dụng. Nếu mất kết nối, API này trả 503. [Kiểm tra tiến trình](https://127.0.0.1:5189/api/health) hoạt động độc lập.
+- [Kiểm tra database](https://127.0.0.1:5189/api/health/database) kiểm tra kết nối bằng quyền ứng dụng và truy cập cấu trúc của mười hai bảng ứng dụng. Nếu mất kết nối, API này trả 503. [Kiểm tra tiến trình](https://127.0.0.1:5189/api/health) hoạt động độc lập.
 - `powershell.exe -NoProfile -File backend/local-db.ps1 test` chạy `tests/database.sql` bằng tài khoản ứng dụng trong giao dịch rollback. Dữ liệu giả kiểm tra phạm vi tenant, khóa ngoại ghép, mã trùng, độ chính xác giờ và đánh số phiên bản.
 - Khi cần xem cấu trúc trong psql, dùng tài khoản ứng dụng. Lệnh sau chỉ đặt đường dẫn file xác thực trong phiên PowerShell hiện tại.
 

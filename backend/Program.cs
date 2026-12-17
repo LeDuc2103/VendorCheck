@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using VendorCheck.Api.Controllers;
 using Microsoft.EntityFrameworkCore;
@@ -15,23 +17,46 @@ if (args is ["--init-admin"])
     return;
 }
 
+var cloud = LocalDatabase.IsCloud;
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.ConfigureKestrel(server =>
 {
-    server.Listen(IPAddress.Loopback, LocalDatabase.Name == "vendorcheck" ? 5189 : 5191, listen => listen.UseHttps());
+    if (cloud)
+    {
+        var port = int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var p) && p is > 0 and <= 65535 ? p : 80;
+        server.ListenAnyIP(port);
+        server.Limits.MaxRequestBodySize = 4_500_000;
+    }
+    else
+    {
+        server.Listen(IPAddress.Loopback, LocalDatabase.Name == "vendorcheck" ? 5189 : 5191, listen => listen.UseHttps());
+        server.Limits.MaxRequestBodySize = 8 * 1024 * 1024;
+    }
     server.AddServerHeader = false;
-    server.Limits.MaxRequestBodySize = 8 * 1024 * 1024;
 });
 builder.Services.AddProblemDetails();
 builder.Services.AddDbContext<VendorCheckDbContext>(options => options.UseNpgsql(LocalDatabase.Connection()));
 builder.Services.AddScoped<ReconciliationService>();
 builder.Services.AddScoped<AuthService>();
-builder.Services.AddDataProtection().SetApplicationName("VendorCheck.Secure.v1." + LocalDatabase.Name);
+var dp = builder.Services.AddDataProtection()
+    .SetApplicationName(cloud ? "VendorCheck.Cloud.v1" : "VendorCheck.Secure.v1." + LocalDatabase.Name);
+if (cloud)
+{
+    builder.Services.AddSingleton<CloudKeyRepository>();
+    builder.Services.AddOptions<KeyManagementOptions>()
+        .Configure<CloudKeyRepository>((options, repo) => options.XmlRepository = repo);
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+}
 builder.Services.AddSingleton<OtpConfiguration>();
 builder.Services.AddSingleton<OtpService>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
-    options.Cookie.Name = LocalDatabase.Name == "vendorcheck" ? "VendorCheck.Otp" : "VendorCheck.Test";
+    options.Cookie.Name = cloud ? "VendorCheck.Session" : LocalDatabase.Name == "vendorcheck" ? "VendorCheck.Otp" : "VendorCheck.Test";
     options.Cookie.Path = "/api";
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     options.Cookie.HttpOnly = true;
@@ -63,7 +88,7 @@ builder.Services.AddRateLimiter(options =>
     }
     options.AddFixedWindowLimiter("auth", limiter =>
     {
-        limiter.PermitLimit = LocalDatabase.Name == "vendorcheck" ? 20 : 200;
+        limiter.PermitLimit = cloud || LocalDatabase.Name == "vendorcheck" ? 20 : 200;
         limiter.Window = TimeSpan.FromMinutes(1);
     });
 });
@@ -73,6 +98,9 @@ builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
     options.JsonSerializerOptions.AllowDuplicateProperties = false;
 });
+
+var allowedHosts = (Environment.GetEnvironmentVariable("VC_ALLOWED_HOSTS") ?? "")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
 var app = builder.Build();
 if (args is ["--setup-otp"])
@@ -85,6 +113,7 @@ if (args is ["--setup-otp"])
     }
     return;
 }
+if (cloud) app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRouting();
@@ -95,18 +124,37 @@ app.Use(async (context, next) =>
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
     var request = context.Request;
-    // Local same-origin JSON API. Cross-site forms cannot set this header.
-    var main = LocalDatabase.Name == "vendorcheck";
-    var frontend = main ? 5187 : 5190;
-    var apiPort = main ? 5189 : 5191;
-    if (!request.IsHttps || request.Host.Host != "127.0.0.1" ||
-        (request.Host.Port != frontend && request.Host.Port != apiPort) ||
-        (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
-         (request.Headers["X-VendorCheck"] != "1" ||
-          (request.Headers.TryGetValue("Origin", out var origin) && origin != $"https://{request.Host}"))))
+    var readOnly = HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method);
+
+    if (cloud)
     {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return;
+        var isHealthProbe = readOnly && request.Path == "/api/health";
+        if ((!isHealthProbe && !request.IsHttps) ||
+            (allowedHosts.Length > 0 && !allowedHosts.Contains(request.Host.Host, StringComparer.OrdinalIgnoreCase)) ||
+            (!readOnly &&
+             (request.Headers["X-VendorCheck"] != "1" ||
+              (request.Headers.TryGetValue("Origin", out var origin) &&
+               !string.Equals(origin.ToString(), $"https://{request.Host}", StringComparison.OrdinalIgnoreCase)))))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+    }
+    else
+    {
+        // Local same-origin JSON API. Cross-site forms cannot set this header.
+        var main = LocalDatabase.Name == "vendorcheck";
+        var frontend = main ? 5187 : 5190;
+        var apiPort = main ? 5189 : 5191;
+        if (!request.IsHttps || request.Host.Host != "127.0.0.1" ||
+            (request.Host.Port != frontend && request.Host.Port != apiPort) ||
+            (!readOnly &&
+             (request.Headers["X-VendorCheck"] != "1" ||
+              (request.Headers.TryGetValue("Origin", out var origin) && origin != $"https://{request.Host}"))))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
     }
     await next();
     if (context.Response.StatusCode == 403 || (context.Response.StatusCode == 401 &&

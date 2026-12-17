@@ -155,3 +155,26 @@ public sealed class AdminEvent
     public string? Reason { get; set; }
     public DateTimeOffset CreatedAt { get; private set; }
 }
+
+public sealed class DataProtectionKeyRow
+{
+    public required string KeyId { get; set; }
+    public required string Xml { get; set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+}
+
+public sealed class OtpChallengeRow
+{
+    public Guid UserId { get; set; }
+    public required string Purpose { get; set; }
+    public required string ChallengeId { get; set; }
+    public required string Channel { get; set; }
+    public required string Destination { get; set; }
+    public required byte[] ScopeHash { get; set; }
+    public required byte[] CodeDigest { get; set; }
+    public int Attempts { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset WindowStart { get; set; }
+    public int WindowCount { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}

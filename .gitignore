@@ -45,6 +45,7 @@ pgpass.conf
 **/DataProtection-Keys/
 
 # Local tooling, user-specific fixtures and unrelated workspaces
+.vercel/
 .agents/
 .codex/
 .vs/
