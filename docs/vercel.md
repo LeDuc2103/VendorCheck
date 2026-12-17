@@ -36,7 +36,22 @@ powershell.exe -NoProfile -File backend/cloud-init.ps1 -ShowAdmin
 
 Sau khi cấu hình biến OTP email trên Vercel, mở trang Vercel bằng `admin@vendorcheck.local` cùng mật khẩu tạm để đổi mật khẩu mới (15–128 ký tự) và xác minh OTP.
 
+## Khôi phục Neon, xoay khóa `AUTH_SECRET` và khôi phục Admin
+
+- **Kiểm thử sao lưu & phục hồi cô lập trên Neon** (dữ liệu đi qua bộ nhớ, không ghi file dump xuống đĩa, tự lọc phần `public` / `cloud_admin` do Neon quản lý, kiểm tra đủ 13 bảng, 12 bảng `FORCE RLS`, 17 chính sách, 6 trigger và quyền hạn chế của `vendorcheck_app`, rồi tự xóa database tạm):
+  ```powershell
+  powershell.exe -NoProfile -File backend/cloud-init.ps1 -VerifyRestore
+  ```
+- **Xoay khóa hoặc dựng lại dự án Vercel với `AUTH_SECRET` mới**: bảng `DataProtectionKeys` trên Neon chỉ mã hóa khóa cookie phiên đăng nhập. Khi dựng lại môi trường với `AUTH_SECRET` mới, `CloudKeyRepository` tự bỏ qua khóa cũ không giải mã được, ghi cảnh báo và tạo vòng khóa mới thay vì làm lỗi đăng nhập; các phiên trình duyệt cũ sẽ được yêu cầu đăng nhập lại. Dữ liệu nghiệp vụ không bị ảnh hưởng.
+- **Khôi phục tài khoản Admin khi quên mật khẩu sau lần đổi đầu tiên hoặc bị khóa** (chỉ chạy cục bộ bằng quyền chủ migration, không mở API web, yêu cầu gõ xác nhận `RESET-ADMIN`):
+  ```powershell
+  powershell.exe -NoProfile -File backend/cloud-init.ps1 -ResetAdmin
+  powershell.exe -NoProfile -File backend/cloud-init.ps1 -ShowAdmin
+  ```
+  Thao tác lập tức thu hồi mọi phiên Admin đang mở, đặt mật khẩu tạm mới (lưu mã hóa Windows DPAPI), ghi sự kiện `"Khôi phục mật khẩu quản trị"` trong `AdminEvents` và bắt buộc đổi mật khẩu kèm xác minh OTP ở lần đăng nhập kế tiếp.
+- **Dự phòng kênh nhận mã OTP**: Production nên cấu hình thêm kênh SMS Twilio (`VC_TWILIO_*`, `VC_ADMIN_PHONE`) song song Gmail để nếu hộp thư chính gặp sự cố vẫn đăng nhập khôi phục được.
+
 ## Lưu ý vận hành
 
-- Không đưa dữ liệu nhân sự thật lên môi trường thử khi chưa bật 2FA cho tài khoản Vercel, cấu hình OTP thật, sao lưu Neon và rà soát chính sách lưu giữ.
+- Không đưa dữ liệu nhân sự thật lên môi trường thử khi chưa bật 2FA cho tài khoản Vercel, cấu hình kênh OTP dự phòng, diễn tập `-VerifyRestore` định kỳ và rà soát chính sách lưu giữ.
 - Giới hạn thân yêu cầu (request body) của Vercel Functions là **4,5 MB**. Các tệp Excel được đọc ngay trên trình duyệt, chỉ gửi JSON dòng đã chuẩn hóa lên API.

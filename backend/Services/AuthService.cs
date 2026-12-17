@@ -47,6 +47,38 @@ public sealed class AuthService(VendorCheckDbContext db, OtpService otp)
         await tx.CommitAsync();
     }
 
+    // Local or cloud emergency recovery running as the migration owner. Never exposed over HTTP.
+    public static async Task ResetAdmin()
+    {
+        var password = Console.ReadLine();
+        if (string.IsNullOrWhiteSpace(password) || password.Length is < 24 or > 128)
+            throw new InvalidOperationException("Invalid recovery input.");
+        await using var db = new LocalDatabase().CreateDbContext([]);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.SetEmail("admin@vendorcheck.local");
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Role == "Admin" && u.Email == "admin@vendorcheck.local")
+            ?? throw new InvalidOperationException("Admin account not found.");
+        await db.SetTenant(user.TenantId);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT set_config('vendorcheck.admin_id', {user.UserId.ToString()}, true)");
+        var tenant = await db.Tenants.SingleAsync(t => t.TenantId == user.TenantId);
+        user.PasswordHash = Hasher.HashPassword(user, password);
+        user.MustChangePassword = true;
+        user.IsBlocked = false;
+        user.Revision++;
+        tenant.IsBlocked = false;
+        db.AdminEvents.Add(new AdminEvent
+        {
+            ActorId = user.UserId,
+            TenantId = user.TenantId,
+            TargetId = user.UserId,
+            Action = "Khôi phục mật khẩu quản trị",
+            Reason = "CLI khôi phục quản trị"
+        });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
     public async Task<LoginResult> Login(LoginRequest input, CancellationToken token)
     {
         var email = input.Email.Trim().ToLowerInvariant();

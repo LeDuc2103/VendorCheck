@@ -16,6 +16,11 @@ if (args is ["--init-admin"])
     await AuthService.CreateAdmin();
     return;
 }
+if (args is ["--reset-admin"])
+{
+    await AuthService.ResetAdmin();
+    return;
+}
 
 var cloud = LocalDatabase.IsCloud;
 var builder = WebApplication.CreateBuilder(args);

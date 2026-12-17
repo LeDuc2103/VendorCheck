@@ -829,3 +829,17 @@ test('kiểm tra hợp đồng JSON và thông tin lỗi theo nguồn',async()=>
     assert.equal(response.status,400)
   }
 })
+
+test('khôi phục mật khẩu admin qua CLI thu hồi phiên cũ, ép đổi mật khẩu và ghi nhật ký',async()=>{
+  assert.throws(()=>execFileSync('dotnet',['backend/bin/Release/net10.0/VendorCheck.Api.dll','--reset-admin'],{input:'short\n',stdio:'pipe'}))
+  const recovery=crypto.randomUUID()
+  execFileSync('dotnet',['backend/bin/Release/net10.0/VendorCheck.Api.dll','--reset-admin'],{input:recovery+'\n',stdio:'pipe'})
+  // Active admin session is immediately revoked, old password rejected, temporary password requires rotation + OTP.
+  await request('admin',admin,undefined,401)
+  await login(adminEmail,adminPassword,undefined,401)
+  await login(adminEmail,recovery,undefined,428)
+  const rotated=crypto.randomUUID()
+  admin=await login(adminEmail,recovery,rotated,200,'sms')
+  const state=await (await request('admin',admin)).json()
+  assert.ok(state.events.some((e:any)=>e.action==='Khôi phục mật khẩu quản trị' && e.reason==='CLI khôi phục quản trị'))
+})

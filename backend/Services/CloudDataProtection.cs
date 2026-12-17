@@ -18,13 +18,14 @@ public static class CloudSecrets
     }
 }
 
-public sealed class CloudKeyRepository : IXmlRepository
+public sealed class CloudKeyRepository(ILogger<CloudKeyRepository> logger) : IXmlRepository
 {
     private readonly byte[] key = CloudSecrets.DeriveKey("VendorCheck.DataProtection.v1");
 
     public IReadOnlyCollection<XElement> GetAllElements()
     {
         var list = new List<XElement>();
+        var skipped = 0;
         using var conn = new NpgsqlConnection(LocalDatabase.Connection());
         conn.Open();
         using var cmd = new NpgsqlCommand(
@@ -33,8 +34,21 @@ public sealed class CloudKeyRepository : IXmlRepository
         while (reader.Read())
         {
             var raw = reader.GetString(0);
-            list.Add(XElement.Parse(Decrypt(raw)));
+            if (TryDecryptWith(key, raw, out var xml))
+            {
+                try
+                {
+                    list.Add(XElement.Parse(xml));
+                    continue;
+                }
+                catch (System.Xml.XmlException) { }
+            }
+            skipped++;
         }
+        if (skipped > 0)
+            logger.LogWarning(
+                "Skipped {Skipped} DataProtection key(s) unreadable with current AUTH_SECRET; loaded {Loaded} key(s).",
+                skipped, list.Count);
         return list.AsReadOnly();
     }
 
@@ -43,7 +57,7 @@ public sealed class CloudKeyRepository : IXmlRepository
         var id = string.IsNullOrWhiteSpace(friendlyName)
             ? Guid.NewGuid().ToString("N")
             : friendlyName.Length > 64 ? friendlyName[..64] : friendlyName;
-        var encrypted = Encrypt(element.ToString(SaveOptions.DisableFormatting));
+        var encrypted = EncryptWith(key, element.ToString(SaveOptions.DisableFormatting));
         using var conn = new NpgsqlConnection(LocalDatabase.Connection());
         conn.Open();
         using var cmd = new NpgsqlCommand(
@@ -57,13 +71,13 @@ public sealed class CloudKeyRepository : IXmlRepository
         cmd.ExecuteNonQuery();
     }
 
-    private string Encrypt(string plaintext)
+    internal static string EncryptWith(byte[] keyBytes, string plaintext)
     {
         var plainBytes = Encoding.UTF8.GetBytes(plaintext);
         var nonce = RandomNumberGenerator.GetBytes(12);
         var cipher = new byte[plainBytes.Length];
         var tag = new byte[16];
-        using var aes = new AesGcm(key, 16);
+        using var aes = new AesGcm(keyBytes, 16);
         aes.Encrypt(nonce, plainBytes, cipher, tag);
         var payload = new byte[12 + 16 + cipher.Length];
         Buffer.BlockCopy(nonce, 0, payload, 0, 12);
@@ -72,18 +86,28 @@ public sealed class CloudKeyRepository : IXmlRepository
         return "v1:" + Convert.ToBase64String(payload);
     }
 
-    private string Decrypt(string encoded)
+    internal static bool TryDecryptWith(byte[] keyBytes, string encoded, out string plaintext)
     {
-        if (!encoded.StartsWith("v1:", StringComparison.Ordinal))
-            throw new CryptographicException("Unsupported key payload format.");
-        var payload = Convert.FromBase64String(encoded[3..]);
-        if (payload.Length < 28) throw new CryptographicException("Corrupted key payload.");
+        plaintext = "";
+        if (!encoded.StartsWith("v1:", StringComparison.Ordinal)) return false;
+        byte[] payload;
+        try { payload = Convert.FromBase64String(encoded[3..]); }
+        catch (FormatException) { return false; }
+        if (payload.Length < 28) return false;
         var nonce = payload.AsSpan(0, 12);
         var tag = payload.AsSpan(12, 16);
         var cipher = payload.AsSpan(28);
         var plain = new byte[cipher.Length];
-        using var aes = new AesGcm(key, 16);
-        aes.Decrypt(nonce, cipher, tag, plain);
-        return Encoding.UTF8.GetString(plain);
+        try
+        {
+            using var aes = new AesGcm(keyBytes, 16);
+            aes.Decrypt(nonce, cipher, tag, plain);
+            plaintext = Encoding.UTF8.GetString(plain);
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
     }
 }
