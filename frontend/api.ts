@@ -1,0 +1,53 @@
+import type {ApprovalEntry,ApprovalState} from './approval.ts'
+import {compare, type Entry,type HoursAndRates} from './check.ts'
+
+export type OtpMethod={channel:'email'|'sms',destination:string}
+export type OtpSent=OtpMethod & {challengeId:string,retryAfter:number}
+export type Vendor={vendorId:string, name:string, code:string, isArchived:boolean}
+export type Rates={regularRate:number,otRate:number,holidayRate:number,nightRate:number}
+export type Contract=Rates & {contractId:string,vendorId:string,code:string,startMonth:string,endMonth:string,isArchived:boolean}
+export type ContractLine={id:string,expected:string,delta:string|null,wrongRates:string[],missingRates:string[]}
+export type Review={contract:Contract,expected:string|null,requested:string|null,higher:string|null,lower:string|null,lines:ContractLine[]}
+export type RunDetail={rows:SavedRow[],review:Review|null,events:ApprovalEntry[]}
+export type Run={state:ApprovalState,contractId?:string|null,runId:string, createdAt:string, vendorId:string, vendor:string, code:string, month:string, version:number,
+  matched:number, changed:number, duplicate:number, missingFactory:number, missingVendor:number, net:string|null}
+export type Catalog={vendors:Vendor[],runs:Run[],contracts?:Contract[]}
+export type SavedRow=HoursAndRates & {workerCode:string,source:string,rowNumber:number,hours:number,ot:number,amount:number|null}
+
+export function fromHistory(rows:SavedRow[]){
+  function side(source:string):Entry[]{
+    return rows.filter(r=>r.source===source).map(r=>({id:r.workerCode,hours:r.hours,ot:r.ot,amount:r.amount,row:r.rowNumber,
+      holiday:r.holiday,night:r.night,regularRate:r.regularRate,otRate:r.otRate,holidayRate:r.holidayRate,nightRate:r.nightRate}))
+  }
+  return compare(side('factory'),side('vendor'))
+}
+
+export async function request<T>(path:string,data?:object):Promise<T>{
+  const result=await fetch('/api/v1/'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',
+    headers:{'Content-Type':'application/json','X-VendorCheck':'1'},body:JSON.stringify(data),signal:AbortSignal.timeout(60000)})
+  if(!result.ok){
+    if(result.status===401) window.dispatchEvent(new Event('focus'))
+    const errors:Record<number,string>={400:'Vui lòng kiểm tra lại dữ liệu đã nhập.',401:'Phiên đã kết thúc. Hãy đăng nhập lại.',
+      403:'Bạn không có quyền thực hiện thao tác này.',404:'Không tìm thấy dữ liệu hoặc nhà thầu đã ngừng hoạt động.',
+      422:'Gói đã đạt giới hạn. Hãy ngừng một mục đang hoạt động hoặc nâng gói.',
+      429:'Bạn đã thao tác quá nhiều lần. Hãy thử lại sau '+(Number(result.headers.get('Retry-After'))||60)+' giây.',
+      502:'Chưa gửi được OTP. Kiểm tra dịch vụ gửi rồi thử lại.',
+      503:'Chưa cấu hình kênh gửi OTP. Hãy chạy otp.bat trên máy chủ.',
+      409:'Email hoặc mã đã tồn tại, hoặc dữ liệu vừa thay đổi. Hãy tải lại để kiểm tra.'}
+    if(path.endsWith('/approval')){
+      if(result.status===409) throw Error('Phiên vừa thay đổi hoặc đã bị thay thế. Hãy tải lại để kiểm tra.')
+      if(result.status===400) throw Error('Kiểm tra số tiền, lý do giải trình và mã chứng từ.')
+    }
+    if(result.status===409 && path.startsWith('reconciliations?')){
+      const conflict=await result.json().catch(()=>null)
+      if(conflict?.code==='period_locked') throw Error(conflict.state==='Confirmed'?
+        'Kỳ đã xác nhận. Hãy yêu cầu trả về trong mục Phê duyệt trước khi lập phiên mới.':
+        'Kỳ đã khóa sau khi duyệt. Xem trạng thái trong mục Phê duyệt.')
+    }
+    if(result.status===409 && path.includes('contracts/')) throw Error('Kỳ giá trùng với hợp đồng khác hoặc đã được thay. Kiểm tra lại các tháng hiệu lực.')
+    if(result.status===409 && path.includes('expectedContractId=')) throw Error('Đơn giá vừa thay đổi. Mở lại Nhập dữ liệu để kiểm tra giá trước khi lưu.')
+    if(path.endsWith('/purge') && result.status===403) throw Error('Mã xác thực không hợp lệ hoặc đã được dùng. Hãy đợi mã mới.')
+    throw Error(errors[result.status]??'Chưa hoàn tất. Kiểm tra kết nối và lịch sử trước khi thử lại.')
+  }
+  return await result.json()
+}

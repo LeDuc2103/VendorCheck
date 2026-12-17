@@ -1,0 +1,39 @@
+# Sao lưu và thử khôi phục VendorCheck trên Windows
+
+Chỉ dùng trên máy chủ của anh, bằng tài khoản Windows đã cài cụm PostgreSQL local. Không gửi file sao lưu hay thông tin đăng nhập database cho khách.
+
+## Lịch và nơi lưu
+
+- Khi khởi động VendorCheck trên Windows, `dev.mjs` gọi `backend/backup.ps1 daily` sau bước mở PostgreSQL rồi kiểm tra lại mỗi giờ trong lúc ứng dụng chạy. Mỗi ngày theo giờ Việt Nam chỉ tạo một bản tự động hợp lệ. Khi máy hoặc ứng dụng tắt, lịch dừng. Lần mở tiếp theo tạo bản cho ngày hiện tại.
+- Mở `%LOCALAPPDATA%\VendorCheck\backups` để xem các bản `vc-daily-*.dpapi` và `vc-now-*.dpapi`. Bản sao gồm cả bảng phân quyền theo dòng, tài khoản và lịch sử quản trị. Bản sao không chứa file Excel nguồn, mã nguồn, thông tin xác thực của cụm PostgreSQL hay khóa ứng dụng lưu riêng trên máy.
+- Mặc định giữ tối đa 14 bản tự động và 5 bản thủ công. Sau mỗi lần xuất thành công, chương trình cũng dọn bản đã đủ 30 ngày theo lịch, cho cả hai loại. Nếu ứng dụng ngừng chạy hoặc sao lưu lỗi, bản cũ còn lại cho đến lần sao lưu thành công tiếp theo. Thời gian này độc lập với chính sách giữ dữ liệu của khách trong database chính.
+- Sau khi xóa dữ liệu khách ở ứng dụng, các bản đã tạo trước đó có thể vẫn chứa dữ liệu ấy. Trước khi dùng bản phục hồi cho dịch vụ thật, đối chiếu và thực hiện lại các yêu cầu xóa đã duyệt phát sinh sau mốc sao lưu. Bản phục hồi giữ lại thủ công không tự hết hạn.
+
+## Tạo bản sao và kiểm tra
+
+Nhấn đúp `backup.bat` để mở cụm PostgreSQL, tạo bản sao thủ công và thử phục hồi vào database tạm. Khi thành công, dòng cuối báo `Backup and isolated restore succeeded`. Nếu thất bại, kiểm tra dung lượng ổ đĩa, trạng thái PostgreSQL, quyền Windows và công cụ PostgreSQL 18 trên máy. Không tự xóa bản sao cũ khi chưa có bản thay thế đã kiểm tra.
+
+Có thể chạy riêng từng lệnh trong PowerShell tại thư mục gốc dự án khi PostgreSQL đã hoạt động.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 daily
+powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 now
+powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 verify
+```
+
+`verify` đọc bản gần nhất, khôi phục bằng một giao dịch trên database riêng, kiểm tra tám bảng nghiệp vụ có Row Level Security và một tài khoản Admin. Tám bảng bao gồm `ApprovalEvents`. Với bản sao cũ, công cụ kiểm tra bảy bảng khi đã có hợp đồng hoặc sáu bảng nếu chưa có hợp đồng. Sau đó công cụ dọn đúng database tạm. Muốn chỉ định bản cũ, thêm `-Archive` và tên file trong thư mục sao lưu.
+
+## Giữ một bản phục hồi để điều tra
+
+Chỉ thực hiện khi cần khôi phục. Chọn bản tin cậy do chính máy chủ tạo. Ví dụ dưới đây dùng bản gần nhất.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 recover
+```
+
+Lệnh in tên một database riêng dạng `vc_recovery_…` sau khi kiểm tra. Database chính vẫn nguyên trạng. Anh cần đối chiếu phiên bản schema, quyền, các yêu cầu xóa, nhật ký và số liệu trước khi lên kế hoạch chuyển dữ liệu. Dọn database phục hồi khi đã xử lý xong để tránh lưu bản phụ quá lâu.
+
+## Giới hạn
+
+- `pg_dump` chạy với tài khoản quản trị của cụm local để bao gồm mọi doanh nghiệp. Công cụ kiểm tra đúng thư mục dữ liệu và giới hạn kết nối vào máy local. Khi sao lưu, dữ liệu đi qua bộ nhớ rồi được mã hóa bằng Windows DPAPI theo tài khoản hiện tại trước khi ghi ra đĩa. Script chỉ công bố bản sao đã giải mã và kiểm tra được bằng `pg_restore`. Giới hạn bản nén là 256 MiB. Vượt mức này, script báo lỗi và giữ các bản cũ.
+- Cần đúng tài khoản và hồ sơ Windows có khóa DPAPI để giải mã. Hỏng ổ đĩa hoặc mất hồ sơ có thể làm mất cả dữ liệu và bản sao. Trước khi dùng cho khách thật, cần thêm bản sao mã hóa ngoài máy, kế hoạch giữ và phục hồi khóa, sao lưu cấu hình riêng, giám sát lỗi và diễn tập khôi phục định kỳ.

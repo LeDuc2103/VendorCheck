@@ -1,0 +1,70 @@
+.auth,.auth-state{min-height:100vh;min-height:100dvh;display:grid;background:#fff}
+.auth-state{place-content:center;justify-items:center;gap:18px;padding:32px;text-align:center}
+.auth{width:100%;padding:0;grid-template-columns:48% 1fr}
+.auth-cover{display:flex;flex-direction:column;justify-content:space-between;gap:32px;color:#fff;
+  padding:clamp(32px,6vh,68px) clamp(32px,6vw,112px);background-color:#102e40;
+  background-image:radial-gradient(ellipse at 60% 70%,#07806b7d,transparent 62%),
+  radial-gradient(#ffffff10 1px,transparent 1px);background-size:auto,22px 22px}
+.auth-cover .brand{font-size:24px;gap:12px}
+.auth-cover .brand svg{width:31px;height:31px}
+.auth-intro{max-width:540px;width:100%;margin:auto 0}
+.auth-intro h2{display:block;font-size:clamp(30px,3.45vw,54px);line-height:1.18;letter-spacing:-.038em}
+.auth-intro strong{color:#65e3bd;font-weight:inherit}
+.auth-intro p{font-size:clamp(15px,1.2vw,18px);max-width:425px;color:#c1dade;line-height:1.62;margin:20px 0}
+.auth-documents{display:block;width:100%;max-width:460px;margin:clamp(22px,4vh,54px) auto 0;filter:drop-shadow(0 14px 14px #021c2d47)}
+.auth-privacy{display:flex;align-items:center;gap:9px;color:#c8e2e6;font-size:13px}
+.auth-privacy svg{color:#63dfbb}
+.auth-panel{display:grid;justify-items:center;align-items:center;padding:48px 36px}
+.auth form{width:min(100%,392px);color:#152f42}
+.auth form h1{font-size:34px;letter-spacing:-1.2px;line-height:1.25;margin:0 0 10px}
+.auth form p{font-size:15px;margin-bottom:32px}
+.auth label{display:block;font-weight:600;margin:18px 0 0}
+.auth label span{display:flex;align-items:center;gap:11px;border:1px solid #c9d6df;
+  border-radius:10px;padding-left:15px;height:50px;margin-top:7px;color:#607888}
+.auth label span:focus-within{border-color:#00856d;box-shadow:0 0 0 3px #00856d1c}
+.auth label svg{flex-shrink:0;width:18px;height:18px}
+.auth label input{border:none;outline:0;padding:0 8px 0 0;flex:1;min-width:0;
+  font-size:15px;font-weight:400;color:#152f42;background:transparent}
+.auth label input::placeholder{color:#738493}
+.auth label button,.auth-switch button{border:0;background:transparent;padding:12px}
+.auth-error{color:#9d311e;padding:12px;background:#fff0eb;margin-top:18px;border-radius:8px}
+.auth form .primary{width:100%;border-radius:10px;font-size:16px;min-height:50px;margin-top:26px;gap:12px}
+.auth form .primary:hover:not(:disabled){background:#005f51;color:#fff}
+.auth-switch{display:flex;align-items:center;justify-content:center;color:#546b7b;margin-top:24px}
+.auth-switch button{font-weight:700;color:#007562;padding:7px}
+.auth-switch button:hover{text-decoration:underline}
+.bar .account{display:flex;align-items:center;gap:12px;min-width:0}
+.bar .account span{max-width:180px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block;color:#c5eae4}
+.account button{background:transparent;color:white;border-color:#537282;padding:7px 10px;font-size:13px;flex-shrink:0}
+@media(max-width:900px){
+ .bar .account span{max-width:120px}
+ .auth{grid-template-columns:42% 1fr}
+ .auth-cover{padding:36px 26px}
+ .auth-intro h2{font-size:28px}
+}
+@media(max-width:740px){
+ .auth{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+ .auth-cover{padding:21px 6%;background:#112c3e}
+ .auth-cover .brand{font-size:21px}
+ .auth-cover .brand svg{width:25px;height:25px}
+ .auth-privacy,.auth-intro{display:none}
+ .auth-panel{padding:38px 6%;align-items:start}
+ .auth form h1{font-size:30px}
+ .auth label input{font-size:16px}
+}
+@media(max-width:480px){
+ .bar .account span{display:none}
+ .bar .account button{font-size:12px}
+}
+
+.auth-panel,.auth-panel form{min-width:0;overflow-wrap:anywhere}
+.otp-methods{display:grid;gap:12px}
+.otp-methods button{justify-content:flex-start;text-align:left;border-radius:12px;padding:16px;gap:14px}
+.otp-methods button>svg{color:#007863;width:22px;height:22px;flex-shrink:0}
+.otp-methods button>svg:last-child{margin-left:auto;width:17px}
+.otp-methods span{display:grid;gap:2px;font-weight:400;font-size:14px;min-width:0}
+.otp-methods strong{color:#152f42;font-size:16px}
+.auth label input.otp-code{letter-spacing:.45em;font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+.auth form p.otp-help{margin:12px 0 0;font-size:14px}
+.auth-switch+.auth-switch{margin-top:6px}
+.auth-switch{flex-wrap:wrap}

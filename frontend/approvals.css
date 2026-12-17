@@ -1,0 +1,53 @@
+.approvals .line,.approvals .buttons{flex-wrap:wrap}
+.approvals .line>div{min-width:0;overflow-wrap:anywhere}
+.approvals>article,.approval-layout{margin-top:22px}
+.approval-notice{background:#dbf6ee;color:#04604f;padding:10px 14px;border-radius:8px;margin-top:14px;overflow-wrap:anywhere}
+.approval-layout{display:grid;grid-template-columns:minmax(260px,30%) minmax(0,1fr);align-items:start;gap:20px}
+.approval-layout article{min-width:0}
+.approvals input{width:100%;border:1px solid #cbd8e0;border-radius:8px;padding:10px;background:#fff}
+.approval-list input{margin:16px 0 4px}
+.queue{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-height:65vh;overflow:auto;margin-top:16px}
+.queue button{display:grid;width:100%;justify-content:stretch;justify-items:start;gap:4px;text-align:left;overflow-wrap:anywhere}
+.queue button[aria-current]{background:#eef9f6;border-color:#07806a;box-shadow:inset 3px 0 #07806a}
+.queue button span{font-weight:400;font-size:13px}
+.approval-state{margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#465d70}
+.approvals .phase{font-weight:600;border-radius:6px;font-size:13px;padding:3px 9px;color:#456078;background:#ebf0f5}
+.approvals .Returned{color:#963c16;background:#fff0e6}
+.approvals .Confirmed{color:#225593;background:#e8f2ff}
+.approvals .Paid,.approvals .Approved{color:#04604f;background:#dbf6ee}
+.approval-money{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0;padding:15px;background:#f4f7fa;border-radius:10px;font-variant-numeric:tabular-nums}
+.approval-money strong{display:block;font-size:18px;overflow-wrap:anywhere}
+.approval-money div:last-child strong{color:#00755f}
+.approval-warnings{padding:12px 16px 12px 32px;border-radius:8px;background:#fff5e3;color:#78450f}
+.decision{min-width:0;padding:0;border:0;margin:18px 0;display:grid;gap:12px}
+.decision label{font-weight:600;display:grid;gap:5px;min-width:0}
+.decision input{min-width:0}
+.approval-history,.approval-panel{overflow-wrap:anywhere}
+.decision label input,.decision label span{font-weight:400}
+.decision label span{font-size:13px}
+.approval-history{border-top:1px solid #dfe7ec;margin-top:20px;padding-top:18px}
+.approval-history h2 svg{width:19px}
+.approval-history ol{list-style:none;margin:16px 0 0 6px;padding:0}
+.approval-history li{border-left:2px solid #d9e8e6;padding:0 0 16px 18px;position:relative;overflow-wrap:anywhere}
+.approval-history li:before{content:"";position:absolute;left:-6px;top:5px;background:#06846d;width:10px;height:10px;border-radius:50%}
+.approval-history li:last-child{border-left-color:transparent;padding-bottom:0}
+.approval-history li>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.approval-history time{font-size:13px;color:#526677}
+.approval-history p{margin:3px 0}
+header .bar nav{flex-wrap:wrap;gap:3px}
+header .bar nav button{padding:9px}
+@media(max-width:1190px){
+ header .bar{height:auto;min-height:68px;flex-wrap:wrap;padding:12px 0}
+ header .bar nav{order:3;width:100%}
+}
+@media(max-width:850px){
+ .approval-layout{grid-template-columns:minmax(0,1fr)}
+ .queue{max-height:220px}
+ .approval-money{grid-template-columns:minmax(0,1fr)}
+ .approval-money>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+}
+@media(max-width:480px){
+ .approvals .buttons button{width:100%}
+ .queue{max-height:154px}
+ header .bar nav button{padding:7px}
+}

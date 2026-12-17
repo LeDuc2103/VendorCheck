@@ -1,0 +1,235 @@
+import {useEffect, useState, type FormEvent, type ReactNode} from 'react'
+import {ArrowRight, Eye, EyeOff, Layers, LockKeyhole, Mail, ShieldCheck, Smartphone} from 'lucide-react'
+import type {OtpMethod,OtpSent} from './api.ts'
+import type {WorkRole} from './approval.ts'
+import './auth.css'
+
+export type Account = {workRole:WorkRole,userId:string, company:string, email:string, role:"Admin"|"Owner", accessUntil:string|null,plan:string,daysLeft:number|null}
+type Options={methods:OtpMethod[],admin:boolean}
+const api='/api/v1/auth/'
+const unavailable='Không kết nối được dịch vụ đăng nhập. Vui lòng kiểm tra kết nối và thử lại.'
+
+function send(action:string, data?:object){
+  return fetch(api+action,{
+    method:'POST', headers:{'Content-Type':'application/json','X-VendorCheck':'1'},
+    body:JSON.stringify(data), signal:AbortSignal.timeout(22000)
+  })
+}
+
+export function AuthGate({children}:{children:(account:Account, logout:()=>void)=>ReactNode}){
+  const [account,setAccount]=useState<Account|null>()
+  const [offline,setOffline]=useState(false)
+  const [message,setMessage]=useState('')
+  const [retry,setRetry]=useState(0)
+
+  useEffect(()=>{
+    const controller=new AbortController()
+    let checking=false
+    async function check(){
+      if(checking) return
+      checking=true
+      try{
+        const response=await fetch(api+'me',{cache:'no-store',
+          signal:AbortSignal.any([controller.signal, AbortSignal.timeout(6000)])})
+        if(!response.ok && response.status!==401) throw Error()
+        const current:Account|null=response.ok?await response.json():null
+        if(controller.signal.aborted) return
+        if(account && !current) setMessage('Phiên đã hết hạn hoặc quyền truy cập đã thay đổi. Vui lòng đăng nhập lại.')
+        if(account?.userId!==current?.userId || account===undefined || account?.daysLeft!==current?.daysLeft || account?.workRole!==current?.workRole){
+          setAccount(current)
+        }
+        setOffline(false)
+      }catch{
+        if(!controller.signal.aborted) setOffline(true)
+      }finally{checking=false}
+    }
+    if(account===undefined || offline) void check()
+    const timer=account || offline ? window.setInterval(check,10000) : undefined
+    const channel=new BroadcastChannel('vendorcheck-session')
+    channel.onmessage=check
+    window.addEventListener('focus',check)
+    return ()=>{
+      controller.abort()
+      window.clearInterval(timer)
+      channel.close()
+      window.removeEventListener('focus',check)
+    }
+  },[account,offline,retry])
+
+  function change(next:Account|null){
+    setAccount(next)
+    setMessage('')
+    const channel=new BroadcastChannel('vendorcheck-session')
+    channel.postMessage('changed')
+    channel.close()
+  }
+
+  async function logout(){
+    try{
+      const response=await send('logout')
+      if(!response.ok) throw Error()
+      change(null)
+    }catch{setMessage('Chưa đăng xuất được. Hãy kiểm tra kết nối và thử lại.')}
+  }
+
+  return <>
+    {offline?<div className="auth-state" role="alert"><p>{unavailable}</p>
+      <button className="primary" onClick={()=>setRetry(n=>n+1)}>Thử lại</button></div>:
+      account===undefined?<div className="auth-state" role="status">Đang kiểm tra phiên đăng nhập…</div>:
+      account===null?<AuthForm onSignedIn={change} notice={message}/>:null}
+    {account&&<div key={account.userId+account.workRole} hidden={offline}>
+      {message&&<aside role="alert">{message}</aside>}
+      {children(account,logout)}
+    </div>}
+  </>
+}
+
+function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice:string}){
+  const [options,setOptions]=useState<Options>()
+  const [sent,setSent]=useState<OtpSent>()
+  const [seconds,setSeconds]=useState(0)
+  const [change,setChange]=useState(false)
+  const [visible,setVisible]=useState(false)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState(notice)
+  useEffect(()=>{
+    if(!seconds)return
+    const timer=window.setTimeout(()=>setSeconds(n=>Math.max(0,n-1)),1000)
+    return ()=>window.clearTimeout(timer)
+  },[seconds])
+
+  async function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    if(busy) return
+    const button=(event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null
+    const channel=button?.name==='channel'?button.value:undefined
+    if(options && !sent && !channel)return
+    const fields=new FormData(event.currentTarget)
+    const email=String(fields.get('email')).trim()
+    const password=String(fields.get('password'))
+    const newPassword=String(fields.get('newPassword')??'')
+    if(change && newPassword!==fields.get('confirm')) return setError('Mật khẩu nhập lại chưa khớp.')
+    if(change && (password===newPassword || !newPassword.trim())) return setError('Vui lòng chọn mật khẩu mới khác mật khẩu tạm.')
+    setBusy(true)
+    setError('')
+    try{
+      const response=await send('login',{email,password,newPassword:change?newPassword:undefined,channel,
+        challengeId:channel?undefined:sent?.challengeId,code:sent&&!channel?String(fields.get('code')).trim():undefined})
+      if(response.status===202){
+        setVisible(false)
+        if(!channel){setOptions(await response.json());return}
+        const next:OtpSent=await response.json()
+        setSent(next)
+        setSeconds(next.retryAfter)
+        return
+      }
+      if(response.status===428){setChange(true);setVisible(false);setOptions(undefined);setSent(undefined);return}
+      if(response.ok){onSignedIn(await response.json());return}
+      const wait=Number(response.headers.get('Retry-After'))
+      if(wait>0)setSeconds(wait)
+      if(response.status===502)setSent(undefined)
+      setError(({
+        400:'Vui lòng kiểm tra lại thông tin đã nhập.',
+        401:sent?'Mã sai, đã dùng hoặc hết hạn. Hãy kiểm tra lại hoặc yêu cầu gửi mã mới.':'Email hoặc mật khẩu chưa đúng.',
+        403:'Tài khoản đã bị khóa hoặc doanh nghiệp đã hết hạn. Vui lòng liên hệ quản trị viên.',
+        409:'Tài khoản vừa thay đổi. Vui lòng đăng nhập lại.',
+        429:wait>0?'Đã đạt giới hạn gửi mã. Vui lòng đợi để gửi lại.':'Bạn đã thử quá nhiều lần. Vui lòng đợi một phút.',
+        502:'Chưa gửi được mã. Hãy thử lại sau hoặc liên hệ quản trị viên kiểm tra dịch vụ gửi.',
+        503:'Kênh nhận mã chưa được cấu hình. Hãy liên hệ quản trị viên.'
+      } as Record<number,string>)[response.status]??unavailable)
+    }catch{setError(unavailable)}
+    finally{setBusy(false)}
+  }
+
+  return <main className="auth">
+    <section className="auth-cover">
+      <div className="brand"><Layers aria-hidden="true"/>VendorCheck</div>
+      <div className="auth-intro">
+        <h2>Đối soát chi phí<br/><strong>lao động thuê ngoài</strong></h2>
+        <p>Đối chiếu bảng công nhà máy với bảng kê nhà thầu để tìm chênh lệch về giờ công và số tiền.</p>
+        <Documents/>
+      </div>
+      <div className="auth-privacy"><ShieldCheck size={18}/>Lưu kết quả theo doanh nghiệp, không lưu tệp Excel gốc</div>
+    </section>
+    <section className="auth-panel">
+      <form onSubmit={submit}>
+        <div hidden={!!options}>
+        <h1>{change?'Đặt mật khẩu mới':'Đăng nhập'}</h1>
+        <p>{change?'Thay mật khẩu tạm để tiếp tục sử dụng VendorCheck.':'Sử dụng tài khoản được quản trị viên cấp.'}</p>
+        <label>Email
+          <span><Mail/><input type="email" name="email" readOnly={change||!!options} required autoComplete="username" maxLength={254} placeholder="ban@congty.vn"/></span>
+        </label>
+        <label>{change?'Mật khẩu tạm':'Mật khẩu'}
+          <span><LockKeyhole/><input type={visible?'text':'password'} readOnly={!!options} name="password" required
+            autoComplete="current-password" maxLength={128} placeholder="Nhập mật khẩu"/>
+            <button type="button" aria-label={visible?'Ẩn mật khẩu':'Hiện mật khẩu'} onClick={()=>setVisible(!visible)}>
+              {visible?<EyeOff/>:<Eye/>}
+            </button>
+          </span>
+        </label>
+        {change&&<label>Mật khẩu mới
+          <span><LockKeyhole/><input type={visible?'text':'password'} readOnly={!!options} name="newPassword" required autoComplete="new-password"
+            minLength={15} maxLength={128} placeholder="Tối thiểu 15 ký tự"/></span>
+        </label>}
+        {change&&<label>Nhập lại mật khẩu
+          <span><LockKeyhole/><input type={visible?'text':'password'} readOnly={!!options} name="confirm" required autoComplete="new-password"
+            maxLength={128} placeholder="Nhập lại mật khẩu"/></span>
+        </label>}
+        </div>
+        {options && !sent && <>
+          <h1>{options.methods.length?'Chọn cách nhận mã':'Chưa có kênh nhận mã'}</h1>
+          {options.methods.length?<><p>Chọn nơi nhận mã OTP gồm 6 chữ số. Mã có hiệu lực trong 5 phút.</p>
+            <div className="otp-methods">
+              {options.methods.map(m=><button key={m.channel} name="channel" value={m.channel} disabled={busy||seconds>0}>
+                {m.channel==='email'?<Mail/>:<Smartphone/>}
+                <span><strong>{m.channel==='email'?'Gửi mã qua email':'Gửi mã qua SMS'}</strong>{m.destination}</span>
+                <ArrowRight/>
+              </button>)}
+            </div>
+            {busy&&<p className="otp-help" role="status">Đang gửi mã…</p>}
+            {seconds>0&&<p className="otp-help">Có thể gửi lại sau {seconds} giây.</p>}</>:
+            options.admin?<p role="status">Trên máy chủ VendorCheck, chạy <strong>otp.bat</strong> để thêm email hoặc số điện thoại nhận OTP của quản trị viên. Sau đó quay lại đăng nhập.</p>:
+            <p role="status">Vui lòng liên hệ quản trị viên để kiểm tra email, số điện thoại và kênh gửi OTP của tài khoản.</p>}
+        </>}
+        {sent&&<>
+          <h1>Xác nhận đăng nhập</h1>
+          <p role="status">Đã gửi mã qua {sent.channel==='email'?'email':'SMS'} đến <strong>{sent.destination}</strong>. Mã có hiệu lực trong 5 phút.</p>
+          <label>Mã OTP gồm 6 chữ số
+            <span><ShieldCheck/><input key={sent.challengeId} name="code" autoFocus required autoComplete="one-time-code"
+              className="otp-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000"/></span>
+          </label>
+          <p className="otp-help">Chỉ dùng mã mới nhất. Không chia sẻ mã này với bất kỳ ai.</p>
+        </>}
+        {error&&<div className="auth-error" role="alert">{error}</div>}
+        {(!options||sent)&&<button className="primary" type="submit" disabled={busy}>{busy?'Đang xử lý…':sent?'Xác nhận':change?'Tiếp tục':'Đăng nhập'}<ArrowRight/></button>}
+        {sent&&<div className="auth-switch">
+          <button name="channel" value={sent.channel} formNoValidate disabled={busy||seconds>0}>Gửi lại mã{seconds>0?' ('+seconds+'s)':''}</button>
+          {options && options.methods.length>1&&<button type="button" disabled={busy} onClick={()=>{setError('');setSent(undefined)}}>Đổi kênh nhận</button>}
+        </div>}
+        <div className="auth-switch">{change||options
+          ?<button type="button" disabled={busy} onClick={()=>{setChange(false);setOptions(undefined);setSent(undefined);setSeconds(0);setError('');setVisible(false)}}>Quay lại đăng nhập</button>
+          :'Cần tài khoản? Liên hệ quản trị viên.'}</div>
+      </form>
+    </section>
+  </main>
+}
+
+function Documents(){
+  return <svg className="auth-documents" viewBox="0 0 470 240" aria-hidden="true">
+    <ellipse cx="231" cy="127" rx="216" ry="76" fill="none" stroke="#6ce7c2" strokeOpacity=".38" strokeDasharray="4 7" transform="rotate(-13 231 127)"/>
+    {[0,1].map(i=><g key={i} transform={i?'translate(218 33) rotate(7 96 83)':'translate(43 28) rotate(-8 96 83)'}>
+      <rect width="198" height="169" rx="13" fill={i?'#f6fffd':'#d9eeef'}/>
+      <rect x="18" y="18" width="27" height="27" rx="7" fill={i?'#c9f5e6':'#b5d9e0'}/>
+      <path d="M25 27h13m-13 5h13m-13 5h8" stroke={i?'#008971':'#337a89'} strokeWidth="2.5" strokeLinecap="round"/>
+      <text x="55" y="37" fontSize="15" fontWeight="700" fill="#143c4f">{i?'Bảng kê':'Bảng công'}</text>
+      <path d="M18 59h162" stroke="#c0dadf"/>
+      {[0,1,2,3].map(j=><g key={j} transform={'translate(20 '+(73+j*21)+')'}>
+        <rect width={[72,89,60,76][j]} height="6" rx="3" fill="#a7c5ce"/>
+        <rect x="119" width={38} height="6" rx="3" fill={j===1?'#e7ac59':'#8db7bd'}/>
+      </g>)}
+    </g>)}
+    <circle cx="226" cy="169" r="42" fill="#084a48" opacity=".13"/>
+    <circle cx="226" cy="165" r="35" fill="#00a77e" stroke="#d3fff0" strokeWidth="5"/>
+    <path d="m211 165 10 10 20-21" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+  </svg>
+}

@@ -1,0 +1,19 @@
+{
+  "name": "vendorcheck-local",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev.mjs",
+    "dev:web": "node dev.mjs --frontend-only",
+    "test:api": "powershell.exe -NoProfile -File tests/api.ps1",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test --test-isolation=none tests/check.test.ts"
+  },
+  "dependencies": {
+    "react": "^19.2.0", "react-dom": "^19.2.0", "exceljs": "^4.4.0",
+    "lucide-react": "^0.577.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19", "@types/react-dom": "^19", "typescript": "^5.9.3", "vite": "^7.3.0"
+  }
+}

@@ -1,0 +1,274 @@
+# Sổ tay vận hành VendorCheck
+
+Dùng Node.js 24 và .NET SDK 10. Trên Windows, nhấn đúp `start.bat` hoặc chạy `npm.cmd run dev` trong thư mục VendorCheck để build API, sau đó khởi động cả API và giao diện. Mở https://127.0.0.1:5187. Dừng bằng Ctrl+C. Nếu đổi máy, chạy `npm.cmd ci --ignore-scripts` trước. Trình khởi động tìm SDK trong `%USERPROFILE%\tools\dotnet` rồi mới tìm trên PATH.
+
+Xem [quy trình từng vai trò và cấu hình .env](../README.md). Các lệnh chạy từ thư mục gốc. Ví dụ bên dưới dùng tên tệp mặc định.
+
+## OTP cho admin và khách
+
+1. Trước lần đăng nhập đầu tiên, mở [otp.bat](../otp.bat) bằng tài khoản Windows chạy VendorCheck. Chọn **1** cho Gmail, **2** cho SMS Twilio hoặc **3** cho cả hai. Nhập thông tin gửi và nơi nhận mã admin, sau đó gõ `LUU`. Xem [cài đặt OTP và xử lý lỗi](otp.md).
+2. Mở [VendorCheck](https://127.0.0.1:5187/) bằng `start.bat`. Tên đăng nhập quản trị vẫn là `admin@vendorcheck.local`. Tài khoản đã đổi mật khẩu dùng mật khẩu hiện tại. Khi cài lần đầu, dùng `admin.bat` dưới tài khoản Windows khởi tạo máy chủ để xem thông tin tạm và đặt mật khẩu riêng dài 15–128 ký tự.
+3. Chọn **Gửi mã qua email** hoặc **Gửi mã qua SMS**. Trang chỉ hiện kênh có cấu hình và thông tin nhận. Nhập 6 chữ số và chọn **Xác nhận**. Mật khẩu mới chỉ được lưu sau khi xác thực thành công. Nếu chưa bật dịch vụ, máy chủ chặn đăng nhập. Khóa Authenticator cũ và mã khôi phục cũ đã ngừng sử dụng.
+4. Mỗi mã có hiệu lực 5 phút và được nhập sai tối đa 5 lần. Sau 60 giây có thể gửi lại. Mã cũ hết hiệu lực khi yêu cầu gửi mới được chấp nhận. Duyệt xóa cần mã riêng cho doanh nghiệp đã chọn.
+5. Đăng nhập quản trị mới sẽ vô hiệu hóa phiên quản trị cũ. Đăng xuất thu hồi mọi phiên đang dùng của cùng tài khoản. Việc đổi mật khẩu, đổi gói, đổi hạn hoặc khóa cũng làm mất hiệu lực phiên liên quan.
+
+## HTTPS và sao lưu
+
+Đọc [cấu hình HTTPS](https.md) trước khi đổi máy. Không dùng chứng chỉ phát triển hoặc Vite cho mạng công cộng. [Hướng dẫn sao lưu và khôi phục](backup.md) mô tả chế độ tự động và cách chạy `backup.bat`. Chương trình kiểm tra lúc mở cụm PostgreSQL qua trình khởi động và mỗi giờ khi ứng dụng chạy, tạo tối đa một bản tự động hợp lệ mỗi ngày. Sao lưu ngừng khi tắt ứng dụng. Bản sao mã hóa trong hồ sơ Windows, giới hạn 256 MiB sau nén. Cần phương án ngoài máy và sao lưu khóa ASP.NET Core Data Protection có kiểm soát trước khi dùng dữ liệu thật. Bản sao PostgreSQL không chứa cấu hình gửi mã của máy.
+
+## Gói dịch vụ và thời gian lưu giữ
+
+| Gói | Tài khoản hoạt động | Nhà thầu hoạt động |
+|---|---:|---:|
+| Trial | 2 | 3 |
+| Basic | 5 | 10 |
+| Pro | Không giới hạn | Không giới hạn |
+
+Chọn gói khi tạo doanh nghiệp hoặc vào **Gói dịch vụ** để đổi. Doanh nghiệp trước nâng cấp bắt đầu ở Trial, giữ nguyên dữ liệu và hạn hiện có. Hạ gói giữ những mục đang hoạt động. Hệ thống chặn thêm hoặc kích hoạt lại từng loại khi đạt giới hạn. Đổi gói và gia hạn độc lập. Chưa có thu phí tự động.
+
+- Từ 7 ngày trước hạn, trang quản trị và màn hình khách hiển thị cảnh báo. Trong 3 ngày cuối, màu cảnh báo thay đổi. Ngày cuối cùng dùng được đến hết ngày theo giờ Việt Nam. Đây là thông báo trong ứng dụng, chưa gửi email hay SMS.
+- Hết hạn sẽ chặn khách và bắt đầu thời gian giữ dữ liệu. **Lưu trữ** hiển thị doanh nghiệp đã hết hạn, ngày đủ điều kiện xóa và nút duyệt khi đủ ít nhất 90 ngày trọn vẹn. Lùi ngày hết hạn về quá khứ cũng phải chờ đủ 90 ngày kể từ ngày thay đổi. Khóa thủ công không bắt đầu đếm. Gia hạn về tương lai hủy điều kiện xóa.
+- Xóa luôn cần thao tác quản trị. Nhập đúng tên doanh nghiệp, chọn kênh gửi mã duyệt xóa, nhập mã 6 số mới và xác nhận lần cuối. Hệ thống kiểm tra lại doanh nghiệp, thời hạn, phiên bản quyền và mã xác thực rồi xóa trong một giao dịch. Tên doanh nghiệp, tài khoản, nhà thầu, các lần đối soát, nhật ký phê duyệt, chứng từ và dòng nguồn bị xóa vĩnh viễn khỏi database hoạt động. Nhật ký giữ mã định danh, thời điểm và tên thao tác, bỏ nội dung lý do cũ. Không ghi thông tin nhân sự vào lý do hỗ trợ.
+- Bản sao cũ có thể chứa dữ liệu đã xóa đến lần dọn sau khi sao lưu thành công. Tối đa 14 bản tự động và 5 bản thủ công, dọn bản từ 30 ngày. Nếu ngừng chạy hoặc gặp lỗi, bản cũ còn lại. Trước khi đưa bản phục hồi vào sử dụng phải áp dụng lại các quyết định xóa phát sinh sau mốc sao lưu. Tệp đã tải về bên ngoài ứng dụng do khách quản lý.
+- Chốt chính sách với khách trước khi nhận dữ liệu thật. Mốc 90 ngày là lựa chọn vận hành của VendorCheck.
+
+## Quản trị và cấp quyền
+
+**Cấp quyền cho khách**
+
+1. Trong **Doanh nghiệp**, nhập tên và ngày hết hạn. Mặc định 14 ngày tính cả ngày tạo, sử dụng đến hết ngày đã chọn theo giờ Việt Nam. Mỗi doanh nghiệp có mã riêng dù trùng tên.
+2. Trong **Tài khoản**, chọn đúng doanh nghiệp theo tên và mã, nhập email, số điện thoại, chọn vai trò rồi nhấn **Cấp tài khoản**. Tài khoản cũ có thể dùng **Thêm số**. Thay số bằng **Đổi số** sẽ ngắt phiên của khách và ghi nhật ký. Mật khẩu tạm của khách hiển thị một lần. Gửi riêng cho khách qua kênh phù hợp. Nếu mất, dùng **Cấp lại mật khẩu**. Mật khẩu mới buộc đổi khi đăng nhập lần đầu. Email duy nhất trên hệ thống.
+3. Trong **Nhà thầu**, thêm mã và tên nhà thầu. Ngừng sử dụng sẽ chặn lần ghi mới cho nhà thầu đó và giữ các phiên cũ. Có thể kích hoạt lại.
+4. Khách đăng nhập, chọn nhà thầu và tháng, ghép cột hai tệp rồi bấm **Đối soát và lưu**. Trong **Lịch sử**, chọn phiên để mở lại chi tiết và xuất. Các tài khoản đang hoạt động trong cùng doanh nghiệp dùng chung lịch sử. Hai file gốc, các cột ngoài phạm vi và bản nháp chưa đối soát không được lưu. **Thử dữ liệu mẫu** chỉ chạy minh họa.
+5. Admin mở **Đối soát** để xem tổng hợp. Xem từng dòng cần lý do dài 5–300 ký tự. Việc ghi nhật ký phải thành công trước khi API trả chi tiết, cả khi đã khóa doanh nghiệp. Không nhập tên nhân viên hay thông tin nhạy cảm vào lý do. **Nhật ký** hiển thị 100 thao tác quản trị mới nhất.
+
+**Khóa và gia hạn**
+
+- Khóa tài khoản chỉ chặn người đó. Khóa doanh nghiệp hoặc để hết hạn chặn tất cả tài khoản khách thuộc doanh nghiệp. Mở khóa thủ công và gia hạn là hai thao tác độc lập. Nếu đã bị khóa thủ công và đã hết hạn, cần làm cả hai.
+- Mỗi lần đổi hạn, khóa, mở khóa hoặc cấp lại mật khẩu làm mất hiệu lực các phiên liên quan. Máy chủ kiểm tra ở mỗi yêu cầu. Trang đang mở kiểm tra khi lấy lại tiêu điểm và định kỳ mỗi 10 giây. Tệp hay bản sao khách đã lưu ra ngoài nằm ngoài khả năng thu hồi của hệ thống.
+- Khi gia hạn, khách đăng nhập lại để xem các phiên cũ còn lưu. Chỉ dùng dữ liệu giả lập khi chạy local. Không cấp quyền Windows, mật khẩu PostgreSQL hoặc mã nguồn máy chủ cho khách.
+
+### Xem bảng PostgreSQL
+
+Nhấn đúp `database.bat` tại thư mục gốc. Cửa sổ psql mở ở chế độ chỉ đọc mặc định bằng vai trò ứng dụng. Gõ từng lệnh ở dấu nhắc rồi nhấn Enter.
+
+| Lệnh | Kết quả |
+|---|---|
+| `\dt` | Liệt kê các bảng |
+| `\d "Users"` | Xem cột, khóa, chỉ mục và chính sách tài khoản |
+| `\d "Tenants"` | Xem cấu trúc doanh nghiệp |
+| `\q` | Thoát |
+
+**Dùng pgAdmin 4 trên máy đã cài bản portable**
+
+1. Nhấn Win + R và mở `%USERPROFILE%\tools\pgsql\pgAdmin 4\runtime\pgAdmin4.exe`. Nhấn chuột phải **Servers → Register → Server**. Đặt Name là **VendorCheck Local**.
+2. Trong **Connection**, nhập Host `127.0.0.1`, Port `55432`, Maintenance database `vendorcheck`, Username `vendorcheck_app`. Để trống Password.
+3. Trong **Parameters**, thêm **Password File**. Chọn đường dẫn đầy đủ tới file `app.pgpass` trong thư mục `%LOCALAPPDATA%\VendorCheck`. Chọn đúng file trong hộp thoại, tránh sao chép nội dung. File này khác với mật khẩu tài khoản đăng nhập web.
+4. Nhấn **Save**, mở **Databases → vendorcheck → Schemas → public → Tables**. Mở **Columns** dưới từng bảng hoặc xem **Properties**. Nếu chưa thấy bảng mới, chuột phải **Tables → Refresh**.
+
+Các bảng gồm doanh nghiệp `Tenants`, tài khoản `Users`, nhà thầu `Vendors`, hợp đồng `VendorContracts`, phiên bản đối soát `ReconciliationRuns`, dòng đã chuẩn hóa `ReconciliationRows`, nhật ký phê duyệt `ApprovalEvents`, nhật ký quản trị `AdminEvents` và lịch sử migration `__EFMigrationsHistory`. Row Level Security giới hạn các hàng nhìn thấy. Phiên xem trực tiếp mặc định không có phạm vi tài khoản hoặc doanh nghiệp nên có thể thấy danh sách cột mà không thấy bản ghi. Tránh chia sẻ thông tin kết nối và cột PasswordHash.
+
+## Cấu trúc dự án
+
+- `backend/Program.cs` cấu hình Kestrel, JSON, đăng ký dịch vụ và ánh xạ controller.
+- `backend/Controllers/` định nghĩa đường dẫn, nhận yêu cầu và trả mã HTTP.
+- `backend/Models/` mô tả dữ liệu yêu cầu, phản hồi và kiểm tra từng dòng đầu vào.
+- `backend/Services/ReconciliationService.cs` ghép mã và tính chênh lệch độc lập với HTTP.
+- `frontend/` chứa giao diện React và phần xử lý Excel trên máy. React đảm nhận phần hiển thị của ứng dụng.
+- `tests/` chứa kiểm thử Excel và kiểm thử HTTP. Chạy các lệnh npm ở thư mục gốc.
+
+Khi sửa nghiệp vụ đối soát, chạy lại cả hai bộ kiểm thử. Dừng và mở lại `start.bat` sau khi sửa C# để nạp bản build mới. Các thư mục `backend/bin`, `backend/obj` và `dist` chứa kết quả build tự sinh.
+
+## Backend ASP.NET Core 10
+
+- API chỉ lắng nghe ở https://127.0.0.1:5189. Mở [/api/health](https://127.0.0.1:5189/api/health) để kiểm tra. Vite chuyển tiếp các đường dẫn `/api/` từ cổng 5187.
+- Giao diện cần API và PostgreSQL để xác thực. Có thể chạy `npm.cmd run dev:web` khi đã khởi động API riêng. Nút lưu gửi các dòng đã chuẩn hóa tới API và giữ tệp gốc tại trình duyệt. Nó kiểm tra lại tài khoản khi mở trang, khi quay lại cửa sổ và mỗi 10 giây trong phiên.
+- `POST /api/v1/auth/login` nhận email và password. Mã 428 yêu cầu đổi mật khẩu tạm qua newPassword. Mã 202 trả danh sách kênh đã che địa chỉ. Gửi tiếp cùng thông tin và channel (email hoặc sms) để lấy challengeId. Ở bước xác nhận gửi challengeId và code thay cho channel. API tự xác định nơi nhận. Máy chủ chỉ cấp cookie HttpOnly, Secure, SameSite Strict khi hoàn tất mọi bước. Phiên tối đa 8 giờ. `GET /api/v1/auth/me` kiểm tra phiên. `POST /api/v1/auth/logout` tăng phiên bản phía máy chủ và gỡ cookie.
+- Chỉ Admin dùng được `/api/v1/admin`. Chỉ khách dùng `/api/v1/reconciliations`. GET trả nhà thầu hoạt động và lịch sử. POST với vendorId và month là ngày đầu tháng trong query lưu một phiên. GET theo runId trả chi tiết trong phạm vi tài khoản. Admin có đường dẫn riêng, bắt buộc ghi lý do trước khi xem từng dòng.
+- API quản lý kỳ giá dùng `POST /api/v1/contracts/{vendorId}` cho chủ doanh nghiệp và `POST /api/v1/admin/companies/{id}/contracts/{vendorId}` cho admin. Danh mục đối soát trả thêm `contracts`. Khi lưu, server chọn giá theo kỳ, đối chiếu `expectedContractId` nếu giao diện gửi và trả kết quả trong `review`. Thêm `?includeContract=true` khi xem chi tiết để nhận cả dòng nguồn và kiểm tra hợp đồng. API preview cũ chỉ so hai file, không áp giá.
+- Tổng hợp chi phí dùng `GET /api/v1/reconciliations/costs?through=2026-12-01` cho khách, `GET /api/v1/admin/companies/{id}/costs?through=2026-12-01` cho admin. Truyền ngày đầu tháng kết thúc. `backend/Services/Costs.cs` truy vấn tối đa 12 tháng trong doanh nghiệp, trả số tiền dạng chuỗi hoặc null, không trả mã nhân viên. `frontend/costs.ts` dùng BigInt để cộng và xếp hạng.
+- Khách so sánh qua `GET /api/v1/reconciliations/compare/{before}/{after}`. Admin dùng `POST /api/v1/admin/companies/{id}/compare/{before}/{after}` kèm reason, thêm `/export` để kiểm tra và ghi nhận yêu cầu xuất. Máy chủ xác minh cặp phiên theo doanh nghiệp, nhà thầu, tháng và thứ tự. Trình duyệt tính thay đổi từ dòng chuẩn hóa và kết xuất Excel sau khi kiểm tra lại quyền.
+- Mọi POST từ giao diện dùng cùng origin và header `X-VendorCheck: 1`. Gửi JSON khi có dữ liệu. API đối soát yêu cầu cookie hợp lệ và kiểm tra quyền thành viên. Hai API health cho phép kiểm tra khi chưa đăng nhập. Giới hạn tổng cộng 20 yêu cầu đăng nhập mỗi phút cho máy chủ local.
+- Chạy riêng API từ thư mục dự án bằng PowerShell nếu chưa chạy cả hai dịch vụ. Khi dùng SDK từ PATH, thay đường dẫn file thực thi bằng `dotnet`.
+
+```powershell
+& "$env:USERPROFILE\tools\dotnet\dotnet.exe" run --project backend
+```
+
+- `POST /api/v1/reconciliations/preview` nhận JSON đã chuẩn hóa và trả tổng hợp mà không lưu dữ liệu. Ví dụ sau có một mã lệch 2 giờ OT và tiền kê cao hơn 50.000 đ.
+
+```json
+{
+  "factory": [{"id":"001","hours":8,"ot":0,"amount":200000}],
+  "vendor": [{"id":"001","hours":8,"ot":2,"amount":250000}]
+}
+```
+
+API nhận từ 1 đến 10.000 dòng mỗi bên, giới hạn 8 MiB mỗi yêu cầu. Mã cần là chuỗi tối đa 128 ký tự. Dùng `amount: null` ở mọi dòng để bỏ qua tiền. Tổng tiền `higher`, `lower`, `net` trả về dạng chuỗi nguyên đồng để giữ độ chính xác hoặc null nếu không có cặp so tiền. `paired` đếm riêng cặp đủ tiền. Mã trùng ưu tiên trước mã thiếu. Dữ liệu sai trả HTTP 400. Bản HTTPS này chỉ dùng trên máy local với dữ liệu thử.
+
+[Phân quyền theo OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) được áp dụng bằng chính sách mặc định từ chối, phân vai tại controller, xác nhận quyền từng yêu cầu và đối chiếu doanh nghiệp trong giao dịch. Cả admin và khách đều cần mật khẩu và OTP. Định danh trong URL không cấp quyền truy cập. Trang quản trị chỉ mở chi tiết khi ghi được lý do. Mọi lần duyệt xóa thành công có bản ghi nhật ký. Đường dẫn ứng dụng được giới hạn, trang không phục vụ file cấu hình hay mã backend. Xem thêm [xác thực đa yếu tố](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html) và [quản lý phiên](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+
+Chạy `npm.cmd run test:api` trên Windows. `tests/api.ps1` dựng một database thử riêng trên cụm local, thử API cổng 5191, dùng máy chủ SMTP và SMS giả lập tại cổng 5192 và 5193 rồi dọn database thử. Kiểm thử không gửi ra bên ngoài. Cần psql, công cụ EF và các file xác thực cục bộ. Không cần mật khẩu admin của trang web.
+
+## PostgreSQL local và EF Core 10
+
+Cụm PostgreSQL riêng chỉ lắng nghe trên `127.0.0.1:55432`, database `vendorcheck`, schema `public`. Dữ liệu và file xác thực riêng của từng vai trò nằm ở `%LOCALAPPDATA%\VendorCheck`, ngoài thư mục web. Không đưa thư mục này vào Git, gói hỗ trợ hoặc tài liệu chia sẻ.
+
+### Máy đã cài
+
+- `start.bat` khởi động lại cụm nếu thư mục dữ liệu đã tồn tại, sau đó chạy API và Vite. Khi đóng ứng dụng, PostgreSQL vẫn chạy. Dùng PowerShell ở gốc dự án để dừng riêng cụm này bằng `powershell.exe -NoProfile -File backend/local-db.ps1 stop` hoặc mở lại bằng `powershell.exe -NoProfile -File backend/local-db.ps1 start`.
+- [Kiểm tra database](https://127.0.0.1:5189/api/health/database) kiểm tra kết nối bằng quyền ứng dụng và truy cập cấu trúc của tám bảng ứng dụng. Nếu mất kết nối, API này trả 503. [Kiểm tra tiến trình](https://127.0.0.1:5189/api/health) hoạt động độc lập.
+- `powershell.exe -NoProfile -File backend/local-db.ps1 test` chạy `tests/database.sql` bằng tài khoản ứng dụng trong giao dịch rollback. Dữ liệu giả kiểm tra phạm vi tenant, khóa ngoại ghép, mã trùng, độ chính xác giờ và đánh số phiên bản.
+- Khi cần xem cấu trúc trong psql, dùng tài khoản ứng dụng. Lệnh sau chỉ đặt đường dẫn file xác thực trong phiên PowerShell hiện tại.
+
+```powershell
+$env:PGPASSFILE = Join-Path $env:LOCALAPPDATA 'VendorCheck\app.pgpass'
+psql -X -w -h 127.0.0.1 -p 55432 -U vendorcheck_app -d vendorcheck -c '\dt'
+```
+
+### Máy Windows mới
+
+Cài PostgreSQL 18 và đặt thư mục bin vào PATH. Yêu cầu cổng 55432 trống, chưa có thư mục dữ liệu VendorCheck. Chỉ chạy init một lần. Từ gốc dự án dùng PowerShell với .NET SDK 10 trên PATH. Nếu dùng bản SDK portable, thêm thư mục chứa dotnet.exe vào PATH của phiên làm việc trước khi chạy.
+
+```powershell
+powershell.exe -NoProfile -File backend/local-db.ps1 init
+if ($LASTEXITCODE -ne 0) { throw 'Không thể khởi tạo cụm' }
+dotnet tool restore
+if ($LASTEXITCODE -ne 0) { throw 'Thiếu dotnet-ef' }
+dotnet ef database update --project backend
+if ($LASTEXITCODE -ne 0) { throw 'Migration chưa hoàn tất' }
+powershell.exe -NoProfile -File backend/local-db.ps1 test
+```
+
+Sau khi tạo schema trên máy mới, chạy `dotnet build backend --configuration Release` rồi `powershell.exe -NoProfile -File backend/admin.ps1 -Init` một lần để cấp admin đầu tiên. Không chạy lại trên máy đã có admin. Khi nâng cấp, kiểm tra migration và chạy `dotnet ef database update --project backend`. Ứng dụng không tự chạy migration. Chỉ nâng cấp tiến để giữ lịch sử.
+
+### Hợp đồng lưu trữ
+
+- `backend/Data/` chứa entity, DbContext và cấu hình local. `backend/Migrations/` chứa migration. EF dùng vai trò owner riêng khi thay đổi schema. Ứng dụng dùng vai trò hạn chế với quyền đọc, thêm và chỉ cập nhật các cột quản lý được cấp quyền.
+- Tenants → Vendors → ReconciliationRuns → ReconciliationRows. Khóa ngoại bao gồm TenantId. Mỗi lần ghi một kỳ tạo một run. Dùng ngày đầu tháng, để DB tự cấp Version theo từng doanh nghiệp, nhà thầu và tháng. Khóa theo giao dịch bảo vệ bước cấp số. Chênh lệch ròng tính lại từ Higher trừ Lower.
+- Dòng chi tiết lưu nguồn factory hoặc vendor, số dòng Excel, mã nhân viên, giờ thường, tăng ca, lễ, đêm, đơn giá kê và số tiền đã chuẩn hóa. Không lưu file gốc. Nhiều dòng có thể cùng mã nhân viên.
+- Row Level Security dùng `vendorcheck.tenant_id` trong giao dịch. Khi chưa đặt phạm vi, ứng dụng không đọc được bản ghi nghiệp vụ. API xác thực thành viên, lấy doanh nghiệp từ phía máy chủ và giới hạn theo giao dịch ghi cả phiên lẫn các dòng. Không tin TenantId tự khai từ trình duyệt. Tài khoản có quyền kết nối trực tiếp có thể tự đặt phạm vi, nên cơ chế này cần đi cùng kiểm soát quyền ở API.
+- Đường dẫn quản trị chỉ thiết lập phạm vi quản lý sau khi xác thực vai trò Admin. Khi đăng nhập, máy chủ lấy doanh nghiệp theo email đã chuẩn hóa. Khi dùng dữ liệu nghiệp vụ, khóa khách luôn dựa trên tài khoản, trạng thái doanh nghiệp, hạn dùng và phiên bản quyền hiện hành.
+
+## Hợp đồng và kiểm tra đề nghị thanh toán
+
+1. Chọn **Hợp đồng**. Chủ tài khoản khách chỉ quản lý nhà thầu của doanh nghiệp mình. Admin chọn doanh nghiệp trước. Mỗi lần admin thêm, thay, ngừng một bộ giá đều ghi vào **Nhật ký**.
+2. Chọn nhà thầu, nhập số hợp đồng hoặc phụ lục, tháng đầu và tháng cuối. Cả hai tháng đều được tính. Nhập giá giờ thường, tăng ca, ngày lễ và phụ cấp đêm bằng đồng/giờ, số nguyên dương tối đa 12 chữ số. Nhấn **Thêm bộ giá**.
+3. Một nhà thầu chỉ có một bộ giá hiệu lực trong từng tháng. Muốn đổi từ tháng 7, dùng **Thay bộ giá** để kết thúc kỳ cũ vào tháng 6 rồi thêm kỳ mới từ tháng 7. Thay bộ giá sẽ thay cả khoảng đã chọn cho các lần lưu sau. **Ngừng** dừng sử dụng bộ giá cho các lần lưu mới, kể cả khi làm lại tháng cũ. Các phiên đã lưu giữ nguyên bộ giá gốc.
+4. Vào **Nhập dữ liệu**, chọn nhà thầu và tháng. Kiểm tra số hợp đồng, giá hiển thị trước khi lưu. Nếu chưa có giá hiệu lực, hệ thống cảnh báo và chỉ đối chiếu hai file. Nếu giá thay đổi trong lúc nhập, ứng dụng chặn lưu. Chọn lại **Nhập dữ liệu** để tải giá hiện tại.
+5. Khi tháng có hợp đồng, dùng **Tải mẫu hợp đồng** trên từng bảng để lấy tệp trống hoặc chọn file hiện có. Kiểm tra cột được ghép tự động. Sau khi **Đối soát và lưu**, mở từng cảnh báo để xem giờ và giá từng bên. Lọc theo mã, sai đơn giá hoặc lệch đề nghị thanh toán. Admin mở chi tiết qua **Đối soát** kèm lý do.
+6. **Xuất tất cả** tạo báo cáo cả kỳ. Tệp có thêm trang *Kiểm tra hợp đồng* khi phiên có giá. Bộ lọc trong bảng hợp đồng chỉ dùng trên màn hình. Nút xuất ở **Chi tiết** áp dụng cho các mã thuộc bộ lọc hai file. Trang *Nguồn* tính tổng theo đúng tập mã xuất.
+
+### Quy tắc tính
+
+- Giờ thường, tăng ca và ngày lễ là ba nhóm tách biệt. Giờ đêm nằm trong ba nhóm trên và chỉ cộng phụ cấp theo giờ. Ví dụ 8 giờ thường, trong đó làm đêm 2 giờ, nhập 8 giờ thường và 2 giờ đêm. Với giá 30.000 đ/giờ và phụ cấp 10.000 đ/giờ, tiền là 260.000 đ.
+- Dùng giờ nhà máy nhân đơn giá từng nhóm, cộng phụ cấp đêm rồi làm tròn một lần mỗi mã đến đồng gần nhất, phần lẻ từ 0,5 đ làm tròn lên. Hệ thống chỉ tính trên mã có đúng một dòng mỗi bên. Kiểm tra riêng mã thiếu hoặc trùng trước khi thanh toán.
+- Cột giờ lễ và giờ đêm có thể bỏ qua nếu không phát sinh, khi đó tính 0 giờ. Nếu đã chọn cột giờ thì phải điền số cho mọi dòng. Giờ đêm không được lớn hơn tổng ba nhóm.
+- **Thành tiền** ở bảng kê là số tiền đề nghị thanh toán. Có thể bỏ cột tiền từng bảng. Nếu bảng kê thiếu cột này thì không có mức lệch thanh toán. Bảng kê có bốn cột giá tùy chọn. Chỉ so đơn giá khi loại giờ tương ứng có phát sinh trên bảng kê. Thiếu giá thì đánh dấu chưa đủ thông tin, không suy ngược giá từ tổng tiền.
+- Số tiền đề nghị trừ số tiền tính theo hợp đồng cho ra khoản lệch. Tổng kê cao và tổng kê thấp được tách riêng. Mục **Chi phí** tiếp tục so sánh tiền trên hai file. Đơn giá và kết quả hợp đồng xem ở từng phiên, kể cả trong lịch sử.
+
+### Thử với bốn mã giả
+
+Dùng nhà thầu thử và tháng có hiệu lực. Nhập lần lượt 30000, 45000, 90000 và 10000 vào bốn ô đơn giá. Chọn [bảng công](mau-hop-dong/Bang-cong.xlsx) và [bảng kê](mau-hop-dong/Bang-ke.xlsx). Lưu phiên sẽ tạo lịch sử thật trong doanh nghiệp được chọn. Nếu chỉ muốn xem kết quả, mở [báo cáo đã xuất](mau-hop-dong/Kiem-tra-hop-dong.xlsx).
+
+| Mã | Theo hợp đồng | Đề nghị | Kết quả |
+|---|---:|---:|---|
+| CT01 | 260.000 | 270.000 | Sai phụ cấp đêm, cao hơn 10.000 |
+| CT02 | 390.000 | 385.000 | Đúng giá, thấp hơn 5.000 |
+| CT03 | 240.000 | 240.000 | Sai đơn giá thường dù tổng khớp |
+| CT04 | 120.000 | 120.000 | Thiếu đơn giá thường |
+| Tổng | 1.010.000 | 1.015.000 | Chênh ròng +5.000 đ |
+
+## Phê duyệt và thanh toán
+
+### Phân quyền và thử với hai tài khoản
+
+Trong **Quản trị → Tài khoản**, chọn doanh nghiệp và đặt vai trò khi cấp tài khoản. Để đổi quyền, chọn vai trò ngay cạnh người dùng và xác nhận. Thao tác được ghi vào nhật ký quản trị và yêu cầu đăng nhập lại. Tài khoản khách có từ trước khi nâng cấp vẫn là **Chủ doanh nghiệp**. Rà lại từng tài khoản trước khi dùng thực tế.
+
+| Vai trò | Thao tác được phép trong doanh nghiệp |
+| --- | --- |
+| Nhân viên đối soát | Nhập bảng, lưu phiên và xác nhận số chốt |
+| Trưởng phòng | Yêu cầu điều chỉnh hoặc duyệt và khóa kỳ |
+| Kế toán | Ghi nhận đã thanh toán đủ theo chứng từ |
+| Chủ doanh nghiệp | Quản lý hợp đồng và kiêm nhiệm các bước trên. Không tự duyệt phiên mình lập hoặc xác nhận |
+| Admin hệ thống | Quản lý quyền và hỗ trợ hợp đồng. Xem nhật ký từng phiên qua **Đối soát → Xem chi tiết** sau khi nhập lý do. Không duyệt hay ghi nhận thanh toán thay khách |
+
+Bốn vai trò khách đều tra cứu lịch sử, so sánh, xem chi phí và nhật ký trong doanh nghiệp mình. Mỗi phiên chỉ có một người lập. Quy tắc tách người duyệt dựa vào tài khoản lập và xác nhận trên chính phiên đó, kể cả khi được đổi vai trò về sau. Cần cấp tài khoản riêng cho từng người.
+
+1. Với Trial, cấp một tài khoản **Nhân viên đối soát** và một **Chủ doanh nghiệp**. Tài khoản nhân viên thực hiện cả lập và xác nhận để còn một người đủ quyền duyệt. Đăng xuất trước khi chuyển người dùng hoặc dùng hai hồ sơ trình duyệt riêng.
+2. Nhân viên chọn **Nhập dữ liệu** và **Đối soát và lưu** với hai tệp thử. Mở **Xem phê duyệt** từ kết quả. Nút **Thử dữ liệu mẫu** không lưu phiên.
+3. Ví dụ, nhà máy có 8 giờ thường với giá 30.000 đ/giờ, nhà thầu đề nghị 250.000 đ. Hệ thống gợi ý 240.000 đ nếu đủ căn cứ. Kiểm tra cảnh báo, giải trình chênh lệch và bấm **Xác nhận số chốt**.
+4. Chủ doanh nghiệp mở **Phê duyệt**, chọn đúng nhà thầu và tháng, mở **Xem đối soát** để kiểm tra từng dòng. Nếu cần sửa, nhập lý do và chọn **Yêu cầu điều chỉnh**. Nhân viên nộp bản sửa thành phiên mới. Kỳ đã xác nhận chỉ nhận phiên mới sau khi được trả về.
+5. Khi thống nhất, chọn **Duyệt và khóa kỳ**. Từ thời điểm này hệ thống chặn trả về và nộp phiên mới cho cùng nhà thầu, tháng và doanh nghiệp. Sau khi đã trả đủ ngoài ứng dụng, kế toán hoặc chủ doanh nghiệp nhập mã chứng từ, chọn **Ghi nhận đã thanh toán** và xác nhận. Số tiền lấy nguyên từ bước duyệt. Mỗi kỳ chỉ ghi nhận một lần, chưa hỗ trợ trả từng phần, hoàn tiền hay chuyển khoản ngân hàng.
+
+### Căn cứ, lưu trữ và tra soát
+
+- **Phê duyệt** liệt kê phiên mới nhất của từng nhà thầu theo tháng. **Lịch sử** cho mở lại trạng thái của cả phiên đã bị thay thế. Phiên cũ thiếu nhật ký người lập được giữ để tra cứu. Cần nộp lại hai bảng thành phiên mới nếu muốn duyệt.
+- Tiền đề nghị cộng tất cả dòng kê nếu có đủ cột tiền. Giá hợp đồng lấy theo bộ giá gắn với phiên lúc lưu. Không gợi ý tổng theo hợp đồng khi thiếu hợp đồng hoặc có mã trùng, thiếu một bên. Khác với bảng kiểm tra hợp đồng chỉ cộng các mã đủ điều kiện.
+- Số chốt là số đồng nguyên dương, tối đa 22 chữ số. Nhập 240000 hoặc 240.000. Cần giải trình 5–300 ký tự nếu đổi số gợi ý, có sai khác từng dòng, thiếu giá, thiếu tiền hay thiếu căn cứ. Trả về luôn cần lý do. Mã chứng từ dài 1–80 ký tự, nhật ký lưu thời điểm ghi nhận theo giờ máy chủ và hiển thị theo giờ Việt Nam. Tránh ghi thông tin cá nhân của lao động hoặc bí mật vào ghi chú.
+- API khách dùng `GET` và `POST /api/v1/reconciliations/{runId}/approval`. Khi ghi, gửi trạng thái đang xem trong `from` và một thao tác `confirm`, `return`, `approve` hoặc `pay` trong `action`. Chỉ `confirm` nhận `amount` dạng chuỗi chữ số, chỉ `pay` nhận `reference`. Nếu phiên vừa đổi hoặc có người thao tác trước, chọn **Tải lại** và kiểm tra nhật ký trước khi tiếp tục.
+- Đổi vai trò qua `POST /api/v1/admin/users/{id}/work-role`. Chỉ admin được cấp một trong bốn giá trị `Owner`, `Reconciler`, `Manager`, `Accountant` trong `workRole`. Trường `role` cũ phân biệt khách với admin. Quyền nghiệp vụ của khách dựa trên `workRole`.
+
+## Chi phí theo tháng
+
+1. Mở **Chi phí**. Admin chọn doanh nghiệp, khách chỉ thấy doanh nghiệp của mình. Nếu chưa có dữ liệu, cần một phiên đã lưu ở **Nhập dữ liệu**. Nút **Thử dữ liệu mẫu** không ghi vào lịch sử.
+2. Chọn nhà thầu, khoảng 3, 6 hoặc 12 tháng và tháng kết thúc. Mặc định biểu đồ hiển thị 6 tháng đến kỳ mới nhất có trong lịch sử. Nhấn một tháng để đổi các số tổng hợp, cảnh báo và xếp hạng. Dấu chấm cam báo tháng có ít nhất một nhà thầu vượt ngưỡng.
+3. Nhập số đồng nguyên vào **Ngưỡng mỗi nhà thầu**. Có thể nhập **100000** hoặc **100.000**. Ngưỡng mặc định 0 đ. Trang chỉ cảnh báo khi phần kê cao của riêng một nhà thầu trong tháng lớn hơn ngưỡng. Chọn **Chỉ hiện vượt ngưỡng** để thu gọn bảng. Cảnh báo hiện trên màn hình, không gửi tin nhắn. Ngưỡng được nhớ theo doanh nghiệp trong lần mở trang và đặt lại khi tải lại trang hoặc đăng xuất.
+4. Chọn **Xem #** ở một nhà thầu để mở đúng phiên đã tính. Admin cần nhập lý do trước khi xem từng dòng, kể cả với doanh nghiệp bị khóa. Thao tác mở chi tiết được ghi vào **Nhật ký**.
+
+**Cách tính**
+
+- Mỗi nhà thầu trong mỗi tháng chỉ góp phiên có số cao nhất, kể cả nhà thầu đã ngừng sử dụng. Chỉ cộng tiền của mã ghép đúng một dòng mỗi bên và đủ tiền. Nếu phiên mới nhất chỉ đối chiếu giờ, màn hình hiển thị dấu gạch ngang và không dùng lại số tiền phiên cũ.
+- Xếp hạng theo tổng phần kê cao hơn của từng mã. Chênh ròng bằng tổng tiền kê trừ tổng tiền công. Ví dụ một mã kê cao 100.000 đ, một mã kê thấp 80.000 đ thì phần kê cao là 100.000 đ, chênh ròng là +20.000 đ. Với ngưỡng 100.000 đ sẽ không có cảnh báo, hạ xuống 99.999 đ sẽ có. Cảnh báo là dấu hiệu cần kiểm tra, chưa phải kết luận về số tiền phải trả.
+
+**Tự thử** với [bộ Excel hai phiên](#so-sánh-hai-phiên-bản) dưới đây. Sau khi lưu V1 rồi V2 cùng nhà thầu và tháng, chỉ V2 được tính. Phần kê cao và chênh ròng cùng bằng 100.000 đ. Cột phiên mới nhất phải dẫn đến V2 nếu đây là hai lần lưu đầu tiên.
+
+## So sánh hai phiên bản
+
+1. Khách mở **Lịch sử**. Admin vào **Đối soát** và chọn doanh nghiệp. Ở một nhà thầu có từ hai lần lưu trong cùng tháng, nhấn **So sánh**.
+2. Chọn **Phiên trước** và **Phiên sau**, có thể bỏ qua các phiên giữa. Hệ thống so theo số phiên. Nếu chọn dòng đầu tiên theo thời gian, ứng dụng gợi ý hai phiên đầu. Các dòng khác mặc định so với lần lưu ngay trước đó.
+3. Admin nhập lý do từ 5 đến 300 ký tự. Khi mở so sánh, hệ thống ghi lý do cho từng phiên. Khi yêu cầu xuất, hệ thống dùng lại lý do đó và ghi thêm hai dòng nhật ký. Quy tắc áp dụng cả khi khóa doanh nghiệp. Khách chỉ được mở lịch sử của doanh nghiệp mình trong thời gian còn quyền.
+4. Lọc theo **Bảng công**, **Bảng kê**, loại thay đổi hoặc tìm mã nhân viên. Nhấn vào mã để xem giờ, OT, tiền và số dòng nguồn của cả hai phiên. Một mã có thể thay đổi ở cả hai bảng nhưng chỉ tính một lần trong tổng số mã thay đổi.
+5. Chọn **Xuất Excel chênh lệch**. File có năm trang tính gồm tổng quan, mã thay đổi, thay đổi riêng từng bảng và dòng nguồn của các mã thay đổi. Các bộ lọc chỉ áp dụng cho màn hình. File xuất luôn bao gồm toàn bộ thay đổi của cặp phiên đã chọn.
+
+**Cách đọc kết quả**
+
+- So sánh từng nguồn theo mã nhân viên, giữ nguyên hoa thường và số 0 đầu. Đổi thứ tự hay số dòng không làm phát sinh thay đổi. Nếu mã trùng, so số lượng và nội dung các dòng nhưng không tự ghép từng dòng để tính tiền.
+- Phiên sau có thêm mã hoặc thiếu hẳn một mã được ghi là **Thêm mã** hoặc **Bỏ mã**. Mã còn tồn tại ở ít nhất một nguồn trong cả hai phiên được ghi là **Điều chỉnh** khi nội dung thay đổi.
+- Mức thay đổi bằng số liệu phiên sau trừ phiên trước. Chênh ròng mỗi phiên tính tiền kê trừ tiền công trên mã ghép 1–1 có tiền. Khi có mã bắt đầu hoặc ngừng đủ điều kiện, màn hình chỉ rõ số mã này. Chênh ròng tổng có thể bao gồm khác biệt chưa thể tính ở cấp từng mã.
+- Dấu gạch ngang trên web hoặc ô trống trong cột tiền Excel biểu thị thiếu dữ liệu hoặc không thể so trực tiếp. Không mặc định tiền thiếu là 0. Tổng vượt 15 chữ số lưu dạng văn bản trong Excel để bảo toàn số nguyên.
+
+**Thử với dữ liệu giả**
+
+Mở [báo cáo mẫu](mau-so-sanh/So-sanh-V1-V2.xlsx) để xem ngay. Để tự thử, dùng doanh nghiệp thử và cùng một nhà thầu, cùng tháng cho cả hai lần lưu. Mỗi lần bấm **Đối soát và lưu** tạo một phiên trong database. Nút **Thử dữ liệu mẫu** không tạo lịch sử.
+
+| Lần lưu | Bảng công | Bảng kê | Chênh ròng |
+|---|---|---|---:|
+| 1 | [V1 công](mau-so-sanh/V1-Bang-cong.xlsx) | [V1 kê](mau-so-sanh/V1-Bang-ke.xlsx) | −30.000 đ |
+| 2 | [V2 công](mau-so-sanh/V2-Bang-cong.xlsx) | [V2 kê](mau-so-sanh/V2-Bang-ke.xlsx) | +100.000 đ |
+
+Kết quả mong đợi là 6 mã thay đổi, trong đó 2 mã đổi bảng công và 4 mã đổi bảng kê. Chênh ròng tăng 130.000 đ. Đây là mức thay đổi của kết quả đối soát, chưa phải khoản tiết kiệm hay thiệt hại.
+
+## Thử đối soát
+
+1. Sau khi đăng nhập, nhấn **Thử dữ liệu mẫu**. Kết quả gồm 7 mã, 2 khớp, 2 lệch, 1 trùng, 1 thiếu bảng công và 1 thiếu bảng kê. Chênh lệch ròng của 4 mã ghép được là âm 30.000 đồng.
+2. Nhấn **Tải mẫu** ở từng thẻ, chọn lại hai file vừa tải và kiểm tra các cột. Chọn nhà thầu thử, chọn kỳ và nhấn **Đối soát và lưu** để so với kết quả bước 1. Thao tác này tạo phiên thật trong doanh nghiệp được chọn.
+3. Lọc **Trùng mã**. NV005 xuất hiện ở dòng 6 và 7 của bảng kê. **Xuất tất cả** luôn xuất đầy đủ 7 mã, kể cả khi đang lọc.
+4. Đổi một mã thành ô trống trong bản sao file rồi nhập lại. Ứng dụng cần báo đúng dòng lỗi và không hiển thị kết quả cũ.
+
+## Giới hạn
+
+- Dùng file mẫu hoặc file thử đáng tin cậy đã ẩn danh. Mỗi file .xlsx tối đa 5 MB, sheet đầu tối đa 10.000 dòng dữ liệu và 80 cột. Dòng 1 chứa tiêu đề. Chưa kiểm tra tải lớn hay file độc hại.
+- Hai file phải thuộc cùng nhà thầu và kỳ. Mã là văn bản, phân biệt hoa thường và bỏ khoảng trắng hai đầu. Dùng một dòng tổng hợp mỗi mã. Dán giá trị, bỏ dòng tổng cộng. Giờ không âm, tối đa 2 số lẻ và dưới 10.000. Tiền nguyên đồng không âm tối đa 12 chữ số, không phân nhóm hàng nghìn.
+- Hợp đồng áp dụng theo tháng, chưa chia đơn giá theo ngày hoặc theo vị trí lao động. Hệ thống dựa trên số giờ và nhóm giờ đã tổng hợp trong Excel. Người dùng kiểm tra cách phân loại giờ và kỳ trước khi lưu. Cảnh báo là căn cứ để đối chiếu.
+- File xuất lưu trên máy người dùng. Thư mục dist cần có API được chuyển tiếp cùng origin để đăng nhập. Mở file HTML trực tiếp sẽ không chạy được tính năng này.
+
+## Kiểm tra
+
+Chạy `npm.cmd test` và `npm.cmd run build` trong thư mục VendorCheck. Thư mục dist chứa bản build tĩnh.
+
+## Tổng quan và chi tiết
+
+Chọn nhà thầu và kỳ đối soát trước khi lưu. Ứng dụng chưa xác thực kỳ trong file. Chọn một loại trên Tổng quan để lọc Chi tiết. Nhấn mã nhân viên để mở các dòng nguồn. Với dữ liệu mẫu, kê cao hơn 150.000 đ và kê thấp hơn 180.000 đ. Chọn Trùng mã và mở NV005 để xem cả hai dòng bảng kê.
+
+Xuất tất cả lấy cả kỳ. Xuất theo bộ lọc lấy mọi trang thỏa điều kiện. Sheet Nguồn tổng hợp theo phạm vi xuất và lưu tổng tiền dạng văn bản để giữ độ chính xác. Sheet Dòng gốc chứa các giá trị đã chuẩn hóa của các cột đã ghép. Khi thay một file mẫu tích hợp bằng file ngoài, ứng dụng bỏ cả hai file mẫu để tránh ghép lẫn. Nếu có nhiều cột cùng nghĩa, kiểm tra và chọn thủ công. Không dùng một cột OT theo hệ số thay cho tổng OT.

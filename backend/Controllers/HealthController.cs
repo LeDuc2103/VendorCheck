@@ -1,0 +1,35 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using VendorCheck.Api.Data;
+using Microsoft.AspNetCore.Mvc;
+
+namespace VendorCheck.Api.Controllers;
+
+[ApiController, AllowAnonymous]
+[Route("api/health")]
+public sealed class HealthController : ControllerBase
+{
+    [HttpGet]
+    public IActionResult Get() => Ok(new { service = "VendorCheck", status = "ok" });
+
+    [HttpGet("database")]
+    public async Task<IActionResult> CheckDatabase([FromServices] VendorCheckDbContext db, CancellationToken token)
+    {
+        try
+        {
+            // Resolve each table under the application role without returning business data.
+            await db.Database.ExecuteSqlRawAsync("""
+                SELECT "Users"."WorkRole", "ApprovalEvents"."State", "Users"."Phone", "Users"."VerifiedRevision", "ReconciliationRuns"."ContractId",
+                    "VendorContracts"."StartMonth", "ReconciliationRows"."NightRate"
+                FROM "ApprovalEvents", "AdminEvents", "Users", "Tenants", "Vendors", "VendorContracts",
+                    "ReconciliationRuns", "ReconciliationRows" LIMIT 0
+                """, token);
+            return Ok(new { status = "ok", database = "vendorcheck" });
+        }
+        catch (NpgsqlException)
+        {
+            return StatusCode(503, new { status = "unavailable" });
+        }
+    }
+}

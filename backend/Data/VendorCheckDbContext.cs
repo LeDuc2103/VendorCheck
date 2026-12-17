@@ -1,0 +1,163 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace VendorCheck.Api.Data;
+
+public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> options) : DbContext(options)
+{
+    public DbSet<ApprovalEvent> ApprovalEvents => Set<ApprovalEvent>();
+    public DbSet<AdminEvent> AdminEvents => Set<AdminEvent>();
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<Vendor> Vendors => Set<Vendor>();
+    public DbSet<VendorContract> VendorContracts => Set<VendorContract>();
+    public DbSet<ReconciliationRun> ReconciliationRuns => Set<ReconciliationRun>();
+    public DbSet<ReconciliationRow> ReconciliationRows => Set<ReconciliationRow>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        var tenant = model.Entity<Tenant>();
+        tenant.HasKey(t => t.TenantId);
+        tenant.Property(t => t.TenantId).ValueGeneratedNever();
+        tenant.Property(t => t.IsBlocked).HasDefaultValue(false);
+        tenant.Property(t => t.Revision).HasDefaultValue(0).IsConcurrencyToken();
+        tenant.Property(t => t.Plan).HasMaxLength(8).HasDefaultValue("Trial");
+        tenant.Property(t => t.PurgeAfter).ValueGeneratedOnAddOrUpdate();
+        tenant.ToTable(t => t.HasCheckConstraint("valid_plan", "\"Plan\" IN ('Trial','Basic','Pro')"));
+        tenant.Property(t => t.Name).HasMaxLength(200);
+        tenant.ToTable(t => t.HasCheckConstraint("tenant_name", """btrim("Name") <> ''"""));
+
+        var user = model.Entity<AppUser>();
+        user.HasKey(u => u.UserId);
+        user.Property(u => u.UserId).ValueGeneratedNever();
+        user.Property(u => u.Email).HasMaxLength(254);
+        user.Property(u => u.Phone).HasMaxLength(16);
+        user.ToTable(t => t.HasCheckConstraint("user_phone",
+            """ "Phone" IS NULL OR "Phone" ~ '^[+][1-9][0-9]{7,14}$' """));
+        user.HasIndex(u => u.Email).IsUnique();
+        user.Property(u => u.Role).HasMaxLength(20);
+        user.Property(u => u.WorkRole).HasMaxLength(16).HasDefaultValue("Owner");
+        user.ToTable(t => t.HasCheckConstraint("work_role",
+            """ "WorkRole" IN ('Owner','Reconciler','Manager','Accountant') """));
+        user.Property(u => u.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        user.HasOne<Tenant>().WithMany().HasForeignKey(u => u.TenantId).OnDelete(DeleteBehavior.Restrict);
+        user.Property(u => u.MfaLastStep).IsConcurrencyToken();
+        user.ToTable(t => t.HasCheckConstraint("admin_mfa_only",
+            """ "Role" = 'Admin' OR ("MfaSecret" IS NULL AND "MfaLastStep" IS NULL AND "RecoveryHashes" IS NULL) """));
+        user.Property(u => u.IsBlocked).HasDefaultValue(false);
+        user.Property(u => u.MustChangePassword).HasDefaultValue(false);
+        user.Property(u => u.Revision).HasDefaultValue(0).IsConcurrencyToken();
+        user.HasIndex(u => u.Role).IsUnique().HasFilter("\"Role\" = 'Admin'");
+        user.ToTable(t => t.HasCheckConstraint("user_role", "\"Role\" IN ('Owner', 'Admin')"));
+
+        var audit = model.Entity<AdminEvent>();
+        audit.HasKey(a => a.EventId);
+        audit.Property(a => a.Action).HasMaxLength(80);
+        audit.Property(a => a.Reason).HasMaxLength(300);
+        audit.Property(a => a.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        audit.HasIndex(a => a.CreatedAt);
+
+        var vendor = model.Entity<Vendor>();
+        vendor.HasKey(v => new { v.TenantId, v.VendorId });
+        vendor.Property(v => v.IsArchived).HasDefaultValue(false);
+        vendor.Property(v => v.Code).HasMaxLength(64);
+        vendor.Property(v => v.Name).HasMaxLength(200);
+        vendor.HasIndex(v => new { v.TenantId, v.Code }).IsUnique();
+        vendor.HasOne<Tenant>().WithMany().HasForeignKey(v => v.TenantId).OnDelete(DeleteBehavior.Restrict);
+        vendor.ToTable(t => t.HasCheckConstraint("vendor_identity", """btrim("Name") <> '' AND btrim("Code") <> ''"""));
+
+        var contract = model.Entity<VendorContract>();
+        contract.HasKey(c => new { c.TenantId, c.VendorId, c.ContractId });
+        contract.HasOne<Vendor>().WithMany().HasForeignKey(c => new { c.TenantId, c.VendorId }).OnDelete(DeleteBehavior.Cascade);
+        contract.Property(c => c.Code).HasMaxLength(80);
+        contract.HasIndex(c => new { c.TenantId, c.VendorId, c.StartMonth }).IsUnique().HasFilter("NOT \"IsArchived\"");
+        contract.ToTable(t =>
+        {
+            t.HasCheckConstraint("contract_months", """
+                btrim("Code") <> '' AND "StartMonth" <= "EndMonth"
+                AND extract(day from "StartMonth") = 1 AND extract(day from "EndMonth") = 1
+                """);
+            t.HasCheckConstraint("contract_prices", """
+                "RegularRate" BETWEEN 1 AND 999999999999 AND "OtRate" BETWEEN 1 AND 999999999999
+                AND "HolidayRate" BETWEEN 1 AND 999999999999 AND "NightRate" BETWEEN 1 AND 999999999999
+                """);
+        });
+
+        var run = model.Entity<ReconciliationRun>();
+        run.HasKey(r => new { r.TenantId, r.RunId });
+        run.HasOne<Vendor>().WithMany().HasForeignKey(r => new { r.TenantId, r.VendorId }).OnDelete(DeleteBehavior.Restrict);
+        run.HasOne<VendorContract>().WithMany().HasForeignKey(r => new { r.TenantId, r.VendorId, r.ContractId })
+            .OnDelete(DeleteBehavior.Restrict);
+        run.HasIndex(r => new { r.TenantId, r.VendorId, r.Month, r.Version }).IsUnique();
+        // The BEFORE INSERT trigger replaces the default and returns the assigned version to EF.
+        run.Property(r => r.Version).HasDefaultValue(0);
+        run.Property(r => r.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        run.ToTable(t =>
+        {
+            t.HasCheckConstraint("run_period", """extract(day from "Month") = 1 AND "Version" > 0""");
+            t.HasCheckConstraint("run_counts", """
+                "Matched" >= 0 AND "Changed" >= 0 AND "MissingFactory" >= 0 AND "MissingVendor" >= 0
+                AND "Duplicate" >= 0 AND "Paired" >= 0 AND "Paired" <= "Matched" + "Changed"
+                """);
+            t.HasCheckConstraint("run_amounts", """
+                ("Paired" = 0 AND "Higher" IS NULL AND "Lower" IS NULL)
+                OR ("Paired" > 0 AND "Higher" IS NOT NULL AND "Lower" IS NOT NULL AND "Higher" >= 0 AND "Lower" >= 0)
+                """);
+        });
+
+        var approval = model.Entity<ApprovalEvent>();
+        approval.HasKey(e => new { e.TenantId, e.RunId, e.Step });
+        approval.HasOne<ReconciliationRun>().WithMany().HasForeignKey(e => new { e.TenantId, e.RunId })
+            .OnDelete(DeleteBehavior.Cascade);
+        approval.Property(e => e.ActorEmail).HasMaxLength(254);
+        approval.Property(e => e.WorkRole).HasMaxLength(16);
+        approval.Property(e => e.State).HasMaxLength(16);
+        approval.Property(e => e.Amount).HasPrecision(22, 0);
+        approval.Property(e => e.Note).HasMaxLength(300);
+        approval.Property(e => e.Reference).HasMaxLength(80);
+        approval.Property(e => e.CreatedAt).HasDefaultValueSql("clock_timestamp()");
+        approval.ToTable(t => t.HasCheckConstraint("approval_event", """
+            ("Amount" IS NULL OR "Amount" > 0)
+            AND (("State" IN ('Confirmed','Approved','Paid')) = ("Amount" IS NOT NULL))
+            AND (("State" = 'Paid') = ("Reference" IS NOT NULL))
+            AND ("Reference" IS NULL OR length(btrim("Reference")) > 0)
+            AND (
+                ("State" = 'Pending' AND "Step" = 0 AND "WorkRole" IN ('Owner','Reconciler'))
+                OR ("State" = 'Returned' AND "Step" IN (1,2) AND "Note" IS NOT NULL AND length(btrim("Note")) >= 5
+                    AND "WorkRole" IN ('Owner','Manager'))
+                OR ("State" = 'Confirmed' AND "Step" = 1 AND "WorkRole" IN ('Owner','Reconciler'))
+                OR ("State" = 'Approved' AND "Step" = 2 AND "WorkRole" IN ('Owner','Manager'))
+                OR ("State" = 'Paid' AND "Step" = 3 AND "WorkRole" IN ('Owner','Accountant'))
+            )
+            """));
+
+        var row = model.Entity<ReconciliationRow>();
+        // Repeated worker codes must remain visible. Only the source row number is unique per side.
+        row.HasKey(r => new { r.TenantId, r.RunId, r.Source, r.RowNumber });
+        row.HasOne<ReconciliationRun>().WithMany().HasForeignKey(r => new { r.TenantId, r.RunId }).OnDelete(DeleteBehavior.Restrict);
+        row.Property(r => r.Source).HasMaxLength(7);
+        row.Property(r => r.WorkerCode).HasMaxLength(128);
+        row.Property(r => r.Holiday).HasDefaultValue(0m);
+        row.Property(r => r.Night).HasDefaultValue(0m);
+        row.ToTable(t =>
+        {
+            t.HasCheckConstraint("row_identity", """
+                "Source" IN ('factory', 'vendor') AND "RowNumber" BETWEEN 2 AND 10001 AND btrim("WorkerCode") <> ''
+                """);
+            t.HasCheckConstraint("row_contract_fields", """
+                "Holiday" BETWEEN 0 AND 9999.99 AND "Holiday" = round("Holiday", 2)
+                AND "Night" BETWEEN 0 AND 9999.99 AND "Night" = round("Night", 2)
+                AND "Night" <= "Hours" + "Ot" + "Holiday"
+                AND ("Source" = 'vendor' OR num_nonnulls("RegularRate","OtRate","HolidayRate","NightRate") = 0)
+                AND ("RegularRate" IS NULL OR "RegularRate" BETWEEN 0 AND 999999999999)
+                AND ("OtRate" IS NULL OR "OtRate" BETWEEN 0 AND 999999999999)
+                AND ("HolidayRate" IS NULL OR "HolidayRate" BETWEEN 0 AND 999999999999)
+                AND ("NightRate" IS NULL OR "NightRate" BETWEEN 0 AND 999999999999)
+                """);
+            t.HasCheckConstraint("row_values", """
+                "Hours" BETWEEN 0 AND 9999.99 AND "Hours" = round("Hours", 2)
+                AND "Ot" BETWEEN 0 AND 9999.99 AND "Ot" = round("Ot", 2)
+                AND ("Amount" IS NULL OR "Amount" BETWEEN 0 AND 999999999999)
+                """);
+        });
+    }
+}

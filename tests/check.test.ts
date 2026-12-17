@@ -1,0 +1,241 @@
+import {actionsFor,latestRuns,settlement,type ReviewInfo} from '../frontend/approval.ts'
+import {costSeries,parseThreshold,type Cost} from '../frontend/costs.ts'
+import {compareVersions} from '../frontend/versions.ts'
+import {versionReport} from '../frontend/excel.ts'
+import ExcelJS from 'exceljs'
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {summarize,filterRows,samples,entries,compare,suggest,fields} from '../frontend/check.ts'
+import {read,workbook,report} from '../frontend/excel.ts'
+
+test('chỉ hiện thao tác đúng vai trò và phiên mới nhất, tiền nguyên chính xác',()=>{
+  const previous={vendorId:'v',month:'2026-12',version:4}
+  const current={...previous,version:5}
+  const other={...previous,vendorId:'b'}
+  assert.deepEqual(latestRuns([current,other,previous]),[current,other])
+  const basis={expected:'9007199254740993',requested:'9007199254740993',warnings:[]}
+  assert.deepEqual(settlement('9.007.199.254.740.993',basis),{amount:basis.expected,explain:false})
+  assert.equal(settlement('9007199254740994',basis).explain,true)
+  assert.equal(settlement(basis.expected,{...basis,warnings:['Lệch giá']}).explain,true)
+  for(const bad of ['','0','-2','12.34','1e9','9'.repeat(23)])assert.equal(settlement(bad,basis).amount,null)
+  const entry={state:'Pending' as const,step:0,actorId:'a',actorEmail:'a@example.invalid',workRole:'Owner' as const,
+    amount:null,note:null,reference:null,createdAt:'2026-12-16'}
+  const info:ReviewInfo={latest:true,events:[entry],basis}
+  assert.ok(actionsFor(info,'Reconciler','a').confirm)
+  assert.equal(actionsFor(info,'Manager','b').confirm,false)
+  info.events.push({...entry,step:1,state:'Confirmed',actorId:'b',amount:basis.expected})
+  assert.equal(actionsFor(info,'Manager','a').approve,false)
+  assert.equal(actionsFor(info,'Owner','b').approve,false)
+  assert.ok(actionsFor(info,'Manager','c').approve)
+  assert.equal(actionsFor({...info,latest:false},'Owner','c').approve,false)
+  info.events.push({...entry,step:2,state:'Approved',actorId:'c',amount:basis.expected})
+  assert.equal(actionsFor(info,'Manager','c').pay,false)
+  assert.ok(actionsFor(info,'Accountant','d').pay)
+  assert.equal(actionsFor(info,'Owner','a').correct,false)
+  info.events.push({...entry,step:3,state:'Paid',actorId:'d',amount:basis.expected})
+  assert.equal(actionsFor(info,'Owner','a').pay,false)
+})
+
+test('hai mẫu Excel, phân loại, số tiền và xuất lại',async()=>{
+  const lists=await Promise.all(samples.map(async s=>{
+    const book=workbook('Mẫu',s.headers,s.rows.map(r=>r.cells))
+    const data=await read(s.name,await book.xlsx.writeBuffer())
+    return entries(data,suggest(data))
+  }))
+  const result=compare(lists[0],lists[1])
+  assert.deepEqual(result.map(r=>r.status),[1,0,1,0,4,3,2])
+  assert.deepEqual(result.map(r=>r.delta),[150000,0,-180000,0,null,null,null])
+  const out=report(result,samples.map(s=>s.name))
+  const exported=await read('result.xlsx',await out.xlsx.writeBuffer())
+  assert.equal(exported.rows.length,7)
+  assert.equal(exported.rows[4].cells[4],'6, 7')
+  assert.equal(exported.rows[2].cells[11],-180000)
+})
+test('kiểm tra mã, giờ, mapping và công thức',()=>{
+  const parse=(cells:unknown[],map=[0,1,2,-1])=>entries({name:'a',headers:fields,rows:[{row:2,cells}]},map)
+  assert.throws(()=>parse([' ',0,0]))
+  assert.throws(()=>parse(['a',-1,0]))
+  assert.throws(()=>parse(['a',1,0],[0,1,1,-1]))
+  assert.throws(()=>parse(['a',{formula:'1+1'},0]))
+  const a=parse(['001','1,25',0])
+  assert.equal(a[0].hours,1.25)
+  assert.equal(compare(a,a)[0].delta,null)
+  assert.equal(compare(a,parse([1,1.25,0])).length,2)
+  assert.equal(compare([...a,...a],a)[0].status,4)
+})
+
+test('không bù trừ ẩn, lọc và truy ngược mã trùng',()=>{
+  const [a,b]=samples.map(s=>entries(s,suggest(s)))
+  const rows=compare(a,b)
+  assert.deepEqual(summarize(rows),{counts:[2,2,1,1,1],paired:4,higher:150000n,lower:180000n,net:-30000n})
+  assert.equal(filterRows(rows,-2,'').length,5)
+  const subset=filterRows(rows,4,' nv005 ')
+  const book=report(subset,['a','b'],'ABC','2026-12')
+  assert.equal(book.worksheets[0].rowCount,2)
+  assert.equal(book.worksheets[1].getCell('B3').value,'ABC')
+  assert.equal(book.worksheets[1].getCell('B9').value,'—')
+  assert.equal(book.worksheets[2].rowCount,4)
+  assert.equal(book.worksheets[2].getCell('C4').value,7)
+})
+test('không tự ghép cột mơ hồ hoặc OT theo từng hệ số',()=>{
+  assert.deepEqual(suggest({...samples[0],headers:['MSNV','Mã NV','Giờ thường','OT150','OT200','Amount']}),[-1,2,-1,5])
+})
+
+const run={vendorId:'v1',vendor:'Công ty mẫu',code:'V01',month:'2026-12-01'}
+const pair={before:{...run,version:1,runId:'a'},after:{...run,version:3,runId:'b'}}
+const row=(workerCode,source,amount,rowNumber=2,hours=8,ot=0)=>({workerCode,source,amount,rowNumber,hours,ot})
+
+test('so phiên tách nguồn, phân biệt thêm bớt và giữ đúng số lẻ',()=>{
+  const before=[row('001','factory',100,2,7.1),row('001','vendor',130),
+    row('A','factory',80,3),row('A','vendor',80,3),row('a','vendor',10,4)]
+  const after=[row('001','factory',120,6,7.2),row('001','vendor',130,5,8,1),
+    row('A','factory',80,4),row('A','vendor',80,8),row('1','factory',50,7)]
+  const diff=compareVersions(pair,{before,after})
+  assert.equal(diff.unchanged,1)
+  assert.deepEqual(diff.kinds,[1,1,1])
+  assert.deepEqual(diff.counts,[2,2])
+  assert.equal(diff.net,-20n)
+  assert.equal(diff.changes[0].net,-20)
+  assert.equal(diff.changes[0].sides[0].hours,0.1)
+  assert.equal(diff.changes[0].sides[1].ot,1)
+  assert.deepEqual(diff.changes.map(x=>x.id),['001','a','1'])
+  for(const invalid of [{month:'2026-11-01'},{vendorId:'v2'},{version:1},{runId:'a'}])
+    assert.throws(()=>compareVersions({...pair,after:{...pair.after,...invalid}},{before,after}))
+})
+
+test('trùng mã chỉ so tập dòng, bỏ qua vị trí và giữ các dòng khi xuất',async()=>{
+  const before=[row('D','factory',90),row('D','vendor',100),row('D','vendor',200,3)]
+  const reordered=[before[0],{...before[2],rowNumber:8},{...before[1],rowNumber:9}]
+  assert.equal(compareVersions(pair,{before,after:reordered}).changes.length,0)
+  const diff=compareVersions(pair,{before,after:[...reordered,row('D','vendor',100,10)]})
+  assert.equal(diff.changes.length,1)
+  assert.equal(diff.changes[0].sides[0],null)
+  assert.equal(diff.changes[0].sides[1].amount,null)
+  assert.equal(diff.net,null)
+  const book=versionReport(diff)
+  assert.equal(book.getWorksheet('Dòng nguồn').rowCount,8)
+  assert.equal(book.getWorksheet('Bảng công').rowCount,1)
+  assert.equal(book.getWorksheet('Bảng kê').getCell('M2').value,3)
+  const fixed=compareVersions(pair,{before,after:before.slice(0,2)})
+  assert.equal(fixed.entered,1)
+  assert.equal(fixed.net,null)
+  assert.equal(fixed.changes[0].net,null)
+  const noChange=versionReport(compareVersions(pair,{before,after:reordered}))
+  assert.equal(noChange.getWorksheet('Chênh lệch').rowCount,1)
+  await noChange.xlsx.writeBuffer()
+})
+
+test('Excel so sánh có tổng, hai nguồn riêng và chỉ giữ mã thay đổi',async()=>{
+  const before=[row('001','factory',100),row('001','vendor',130),row('A','vendor',50,5)]
+  const after=[row('001','factory',100),row('001','vendor',110,3,8,1),row('A','vendor',50,4)]
+  const book=versionReport(compareVersions(pair,{before,after}))
+  const opened=new ExcelJS.Workbook()
+  await opened.xlsx.load(await book.xlsx.writeBuffer())
+  assert.deepEqual(opened.worksheets.map(s=>s.name),['Tổng quan','Chênh lệch','Bảng công','Bảng kê','Dòng nguồn'])
+  const total=opened.getWorksheet('Tổng quan')
+  assert.equal(total.getCell('B1').value,'#1')
+  assert.equal(total.getCell('C1').value,'#3')
+  assert.equal(total.getCell('D4').value,-20)
+  assert.equal(opened.getWorksheet('Chênh lệch').getCell('A2').value,'001')
+  assert.equal(opened.getWorksheet('Chênh lệch').rowCount,2)
+  assert.equal(opened.getWorksheet('Bảng công').rowCount,1)
+  assert.equal(opened.getWorksheet('Bảng kê').getCell('K2').value,-20)
+  assert.equal(opened.getWorksheet('Dòng nguồn').rowCount,5)
+})
+
+test('thiếu tiền không thay bằng 0, thay đổi tập ghép được giải thích riêng',()=>{
+  const both=[row('1','factory',50),row('1','vendor',40)]
+  const before=[...both,row('2','factory',50,3),row('2','vendor',90,3)]
+  const after=[...both,row('2','vendor',90,3),row('3','factory',90,4),row('3','vendor',90,4)]
+  const diff=compareVersions(pair,{before,after})
+  assert.deepEqual([diff.entered,diff.exited,diff.net],[1,1,-40n])
+  assert.deepEqual(diff.changes.map(r=>r.net),[null,null])
+  const hours=compareVersions(pair,{before,after:before.map(r=>({...r,amount:null}))})
+  assert.equal(hours.net,null)
+  assert.equal(hours.changes[0].sides[1].amount,null)
+  assert.equal(versionReport(hours).getWorksheet('Tổng quan').getCell('D4').value,null)
+})
+
+test('tổng thay đổi vượt chính xác số JavaScript dùng số nguyên lớn',()=>{
+  const version=(a,b)=>Array.from({length:10000},(_,i)=>[row(String(i),'factory',a,i+2),row(String(i),'vendor',b,i+2)]).flat()
+  const diff=compareVersions(pair,{before:version(999999999999,0),after:version(0,999999999999)})
+  assert.equal(diff.net,19999999999980000n)
+  assert.equal(diff.changes.length,10000)
+})
+
+test('chi phí xếp theo phần kê cao, vượt ngưỡng nghiêm ngặt, giữ nguyên số tiền lớn',()=>{
+  const base:Cost={month:'2026-01-01',vendorId:'v1',runId:'a',code:'A',vendor:'Test',version:1,
+    paired:2,factory:'9007199254740993',invoiced:'9007199254740994',higher:'100',lower:'99'}
+  const rows=[{...base,vendorId:'v2',runId:'b',code:'B',higher:'90',lower:'0',factory:'0',invoiced:'90'},base,
+    {...base,vendorId:'v3',runId:'c',code:'C',higher:null,lower:null,paired:0,factory:null,invoiced:null}]
+  const series=costSeries(rows,base.month,3,'',90n)
+  assert.deepEqual(series.map(s=>s.date),['2025-11-01','2025-12-01','2026-01-01'])
+  assert.equal(series[0].totals,null)
+  const month=series[2]
+  assert.deepEqual(month.totals,{factory:9007199254740993n,invoiced:9007199254741084n,higher:190n,net:91n})
+  assert.equal(month.paired,4)
+  assert.equal(month.alerts,1)
+  assert.deepEqual(month.ranked.map(r=>[r.run.code,r.alert]),[['A',true],['B',false],['C',false]])
+  assert.equal(costSeries(rows,base.month,1,'v2',90n)[0].alerts,0)
+  assert.equal(costSeries(rows,base.month,1,'v2',89n)[0].totals?.higher,90n)
+  assert.equal(costSeries(rows,base.month,1,'v3',0n)[0].totals,null)
+  assert.equal(costSeries([{...base,higher:'0',lower:'0',factory:'0',invoiced:'0'}],base.month,1,'',0n)[0].totals?.net,0n)
+  assert.equal(costSeries(rows,base.month,1,'',null)[0].alerts,0)
+})
+test('ngưỡng tính bằng đồng, cho phép phân nhóm hàng nghìn và từ chối số sai',()=>{
+  assert.equal(parseThreshold('0'),0n)
+  assert.equal(parseThreshold(' 2.500.000 '),2500000n)
+  assert.equal(parseThreshold('9007199254740993'),9007199254740993n)
+  for(const bad of ['',' ','-1','2.5','1.00.000','abc','1e8','1,5'])assert.equal(parseThreshold(bad),null)
+})
+
+test('nhận cột hợp đồng, giữ giờ đêm là phần của tổng giờ và xuất đúng phạm vi',async()=>{
+  const {templateHeaders,reviewedRows,effective}=await import('../frontend/pricing.ts')
+  const sheet=(supplier:boolean,cells:unknown[])=>({name:'test',headers:templateHeaders(supplier),rows:[{row:2,cells}]})
+  const factory=sheet(false,['01',8,0,260000,0,2])
+  const vendor=sheet(true,['01',8,0,270000,0,2,30000,45000,90000,15000])
+  const a=entries(factory,suggest(factory,'factory')),b=entries(vendor,suggest(vendor,'vendor'))
+  assert.equal(b[0].nightRate,15000)
+  assert.equal(a[0].night,2)
+  assert.equal(compare(a,[{...a[0],night:1}])[0].status,1)
+  const bad=sheet(false,['x',8,0,0,0,8.01])
+  assert.throws(()=>entries(bad,suggest(bad,'factory')),/Giờ đêm/)
+  const formula=sheet(true,['x',8,0,1,0,0,{formula:'1+1'}])
+  assert.throws(()=>entries(formula,suggest(formula,'vendor')))
+  const contract={code:'A',contractId:'test',vendorId:'a',regularRate:30000,otRate:45000,holidayRate:90000,nightRate:10000,
+    startMonth:'2026-01-01',endMonth:'2026-12-01',isArchived:false}
+  assert.equal(effective([contract],'a','2026-12'),contract)
+  assert.equal(effective([contract],'a','2027-01'),undefined)
+  assert.equal(effective([contract],'b','2026-01'),undefined)
+  assert.equal(effective([{...contract,isArchived:true}],'a','2026-01'),undefined)
+  const line={id:'01',expected:'260000',delta:'10000',wrongRates:['Phụ cấp đêm'],missingRates:[]}
+  const review={contract,lines:[line,{...line,id:'02'}],expected:'520000',requested:'540000',higher:'20000',lower:'0'}
+  const data=compare(a,b)
+  assert.equal(reviewedRows(data,review)[0].flags.length,2)
+  const hoursOnly=compare(a,[{...b[0],hours:7}])
+  assert.ok(reviewedRows(hoursOnly,review)[0].flags.includes('Giờ kê khác bảng công'))
+  const book=report(data,['a','b'],'nhà thầu','2026-01',review)
+  const restored=new ExcelJS.Workbook()
+  await restored.xlsx.load(await book.xlsx.writeBuffer())
+  const result=restored.getWorksheet('Kiểm tra hợp đồng')!
+  assert.equal(result.rowCount,2)
+  assert.equal(result.getCell('F2').value,260000)
+  assert.equal(result.getCell('H2').value,10000)
+  assert.match(String(result.getCell('I2').value),/Phụ cấp đêm/)
+  assert.equal(result.getCell('M2').value,15000)
+  assert.equal(result.getCell('Q2').value,10000)
+  assert.equal(restored.getWorksheet('Nguồn')!.getCell('B15').value,260000)
+})
+
+test('so phiên phát hiện riêng thay đổi ca đêm, phụ cấp và giờ lễ',()=>{
+  const original={...row('A','vendor',250000),night:1,nightRate:10000,holiday:0}
+  const revised={...original,night:2,nightRate:5000,holiday:1}
+  const diff=compareVersions(pair,{before:[original],after:[revised]})
+  assert.equal(diff.changes.length,1)
+  const label=diff.changes[0].sides[1]!.label
+  assert.match(label,/Giờ ca đêm/)
+  assert.match(label,/Giờ ngày lễ/)
+  assert.match(label,/Phụ cấp đêm/)
+  const lines=versionReport(diff).getWorksheet('Dòng nguồn')!
+  assert.equal(lines.getCell('M3').value,5000)
+})

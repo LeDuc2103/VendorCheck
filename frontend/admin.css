@@ -1,0 +1,65 @@
+.admin{display:grid;grid-template-columns:235px minmax(0,1fr);min-height:100dvh}
+.sidebar{background:#102d40;padding:30px 18px;display:flex;flex-direction:column;gap:26px;color:white}
+.sidebar .brand{padding:0 10px}
+.operator{display:flex;gap:8px;align-items:center;font-size:13px;color:#a7e6d9;padding:0 10px}
+.operator svg{width:17px}
+.sidebar nav{display:grid;gap:6px}
+.sidebar nav button,.sidebar .exit{padding:13px 15px;justify-content:flex-start;gap:13px}
+.sidebar nav [aria-current]{background:#14615e}
+.sidebar .exit{background:transparent;border-color:#466377;margin-top:auto}
+.admin main{width:min(92%,1180px);min-width:0;margin:0 auto}
+.admin fieldset{border:0;padding:0;margin:0;min-width:0}
+.admin article,.admin aside,.admin .notice{margin:20px 0}
+.admin h2+p,.admin main>.line{margin-bottom:18px}
+.admin .counters{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.counters article{margin:0}
+.counters strong{display:block;font-size:30px;line-height:1.35;margin-top:6px}
+.counters article:nth-child(2) strong{color:#007863}
+.counters article:nth-child(3) strong{color:#ab4e1c}
+.admin form,.admin .record{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:14px}
+.admin label{display:grid;gap:5px;font-weight:600;flex:1;min-width:160px}
+.admin input,.admin select,.meta select{height:42px;min-width:0;width:100%;padding:8px 10px;background:white;border:1px solid #cbd8e0;border-radius:8px;font-weight:400}
+.admin .picker{max-width:310px}
+.admin table form{margin:0;flex-wrap:nowrap}
+.admin table input{width:146px}
+.admin table .buttons,.admin .record .buttons{margin:0;justify-content:flex-end;flex-wrap:wrap}
+.admin .danger{color:#ac4220;background:#fff8f5;border-color:#ffd5c7}
+.admin .notice,.admin .issued{background:#e0f7ef;color:#005441;border-radius:10px;padding:14px 18px}
+.admin .issued input{max-width:420px;margin:0 0 10px;font-family:monospace}
+.admin .record{justify-content:space-between;align-items:center;padding:14px 0;margin:0;border-bottom:1px solid #e2e9ee}
+.admin .record:last-child{border:none}
+.admin main,.admin .record>div{overflow-wrap:anywhere}
+.empty{padding:32px 0;text-align:center;color:#536b78}
+.saved{color:#00624f;background:#ddf5eb;padding:10px 14px;border-radius:8px;margin:16px 0}
+@media(max-width:1080px){
+ .admin{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+ .sidebar{padding:14px 4%;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+ .sidebar nav{display:flex;flex-wrap:wrap;order:3;width:100%;gap:3px}
+ .sidebar nav button,.sidebar .exit{padding:8px;gap:6px}
+ .sidebar .brand{padding:0}
+ .sidebar .exit{margin:0}
+ .operator{display:none}
+}
+@media(max-width:700px){
+ .admin .counters{grid-template-columns:1fr 1fr;gap:10px}
+ .sidebar nav button{font-size:13px}
+ .admin main>.line,.admin form{align-items:stretch;flex-direction:column}
+ .admin table form{flex-direction:row}
+ .admin .record .buttons{justify-content:flex-start}
+ .counters strong{font-size:24px}
+ .admin .picker{max-width:100%}
+}
+
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px}
+.plans h2{font-size:26px;margin:10px 0}
+.plans h2+p{margin-bottom:6px}
+.plans article{margin:0}
+.admin .record select{width:auto;min-width:124px}
+.expiry{margin-top:16px;border-radius:10px;padding:14px 18px;background:#fff5de;color:#744502}
+.expiry strong{display:block;margin:2px 0}
+.expiry.urgent{background:#ffebe5;color:#8a321d}
+.admin .edit-phone{margin:0;max-width:100%}
+@media(max-width:700px){
+ .admin .edit-phone,.admin .record form{width:100%}
+ .admin .record button{white-space:normal;overflow-wrap:anywhere}
+}

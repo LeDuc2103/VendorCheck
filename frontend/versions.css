@@ -1,0 +1,60 @@
+.run-hint,.run-actions,.version-heading,.version-toolbar,.version-pages,.version-filters,.version-filters>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.run-hint{font-size:14px;padding:16px 18px}
+.run-hint svg,.versions h2 svg{color:#007863;width:19px}
+.run-actions{justify-content:flex-end;margin:0;font-size:14px}
+.run-compare{font-size:13px;color:#006754;border-color:#a9d8ce;background:#f1fbf8}
+.versions{padding:22px;overflow-wrap:anywhere;min-width:0}
+.admin .versions{padding:14px 0 0}
+.version-heading,.version-toolbar{justify-content:space-between}
+.version-heading{margin-bottom:18px;color:#007863}
+.version-heading span{font-weight:600;color:#334f61}
+.versions .version-picker{display:flex;align-items:end;flex-flow:row wrap;gap:14px;background:#f4f8fa;border:1px solid #e2e9ee;border-radius:12px;padding:16px;margin:14px 0}
+.versions .version-picker label{display:grid;gap:5px;flex:1;min-width:180px;font-weight:600}
+.versions .version-picker select,.versions .version-picker input{background:#fff;height:42px;border:1px solid #c5d4df;border-radius:8px;padding:8px 10px;margin:0;min-width:0;width:100%;font-weight:400}
+.versions .version-picker button{min-height:42px}
+.version-picker>svg{width:20px;height:42px;color:#547083}
+.version-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;font-variant-numeric:tabular-nums}
+.version-summary>div{padding:14px 18px;border-radius:12px;border:1px solid #d9e5ea;background:white}
+.version-summary>div:last-child{border-color:#b6e6da;background:#e8f8f2;color:#006452}
+.version-summary span{font-size:13px}
+.version-summary strong{display:block;font-size:clamp(18px,2vw,25px);line-height:1.45}
+.version-note{margin:10px 0 16px;font-size:13px}
+.version-note strong{color:#8b4d0b}
+.version-toolbar{border-top:1px solid #e0e9ef;padding-top:18px;margin-top:20px}
+.versions .version-toolbar p{margin:3px 0 0}
+.version-filters{margin:16px 0 0}
+.version-filters>div{gap:6px}
+.versions .version-filters label.search{display:flex;flex:0 1 220px;align-items:center;gap:8px;min-width:0;height:40px;margin:0}
+.versions .version-filters .search input{border:0;height:auto;padding:0;margin:0;font-weight:400;min-width:0;flex:1}
+.version-filters .search:focus-within{outline:2px solid #007863;outline-offset:2px}
+@media(max-width:740px){.versions .version-filters label.search{flex-basis:100%}}
+.version-filters button{padding:7px 10px;font-size:13px}
+.version-filters button[aria-pressed=true]{background:#e2f5ef;color:#006653;border-color:#73bfab}
+.version-table td,.version-table th{padding:13px 10px}
+.version-table :is(td,th):nth-child(-n+4){text-align:left}
+.version-table .link{padding:0;max-width:180px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.version-table [aria-expanded=true] svg{transform:rotate(180deg)}
+.version-sources{display:grid;grid-template-columns:1fr 1fr;gap:16px;text-align:left}
+.version-sources section{background:#fff;border-radius:10px;padding:14px;border:1px solid #cbe7e0;margin:0;min-width:0}
+.version-sources strong{color:#173e4d;font-size:14px}
+.version-sources section>div{display:flex;gap:12px;align-items:baseline}
+.version-sources section p{font-size:13px;color:#375465}
+.version-pages{margin-top:12px}
+.version-pages span{margin-right:auto}
+@media(max-width:740px){
+ .versions{padding:14px}
+ .versions .version-picker{padding:12px;gap:9px}
+ .versions .version-picker label,.versions .version-picker button{width:100%;flex:auto}
+ .version-picker>svg{display:none}
+ .version-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .version-summary>div{padding:10px}
+ .version-summary>div:last-child{grid-column:1/-1}
+ .version-table,.history-table{white-space:normal}
+ .version-table :is(td,th){min-width:123px}
+ .history-table :is(td,th){min-width:90px}
+ .history-table :is(td,th):nth-child(1){min-width:150px;overflow-wrap:anywhere}
+ .history-table .run-actions{min-width:105px}
+ .version-sources{grid-template-columns:1fr;max-width:calc(90vw - 55px)}
+ .version-export{width:100%}
+ .version-filters .search,.version-filters .search input{width:100%}
+}

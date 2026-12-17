@@ -1,0 +1,256 @@
+/// <reference types="vite/client" />
+import React, {useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {Layers,Download,FileSpreadsheet,ArrowRight,LogOut,FlaskConical,RotateCcw,Search,UploadCloud} from 'lucide-react'
+import {summarize,filterRows,compare,entries,extraText,samples,statuses,suggest,type Sheet,type Result} from './check.ts'
+import './style.css'
+import {Contracts,PriceNotice,PriceReview} from './Contracts.tsx'
+import {effective,templateHeaders} from './pricing.ts'
+import {Admin} from './Admin.tsx'
+import {Approvals} from './Approvals.tsx'
+import {latestRuns,roleNames} from './approval.ts'
+import {CostDashboard,useCostThreshold} from './CostDashboard.tsx'
+import type {RunRef} from './costs.ts'
+import {RunList} from './RunList.tsx'
+import {request,fromHistory,type Catalog,type RunDetail,type Review} from './api.ts'
+import {AuthGate, type Account} from './Auth.tsx'
+
+const labels=['Bảng công nhà máy','Bảng kê nhà thầu']
+const fmt=(n?:number|null)=>n==null?'—':n.toLocaleString('vi-VN')
+type Source={sheet:Sheet,map:number[]}
+function source(sheet:Sheet,index:number){return {sheet,map:suggest(sheet,index?'vendor':'factory')}}
+function App({account,logout}:{account:Account,logout:()=>void}){
+  const [view,setView]=useState(0)
+  const [vendor,setVendor]=useState('')
+  const [period,setPeriod]=useState('')
+  const [vendorId,setVendorId]=useState('')
+  const [catalog,setCatalog]=useState<Catalog>({vendors:[],runs:[]})
+  const contract=effective(catalog.contracts,vendorId,period)
+  const [review,setReview]=useState<Review|null>(null)
+  const [version,setVersion]=useState(0)
+  const threshold=useCostThreshold()
+  const prepare=account.workRole==='Owner'||account.workRole==='Reconciler'
+  const [section,setSection]=useState<'work'|'history'|'costs'|'contracts'|'approval'>(prepare?'work':'approval')
+  const [runId,setRunId]=useState('')
+  const [approvalId,setApprovalId]=useState('')
+  const current=React.useMemo(()=>latestRuns(catalog.runs).find(r=>r.vendorId===vendorId&&r.month===period+'-01'),
+    [catalog.runs,vendorId,period])
+  const locked=current&&['Confirmed','Approved','Paid'].includes(current.state)
+  function showApproval(id:string){
+    void task(async()=>{await refresh();setApprovalId(id);setSection('approval')})
+  }
+  const [fromArchive,setFromArchive]=useState(false)
+  async function refresh(){setCatalog(await request<Catalog>('reconciliations'))}
+  React.useEffect(()=>{void task(refresh)},[])
+  const [expanded,setExpanded]=useState('')
+  const [files,setFiles]=useState<(Source|null)[]>([null,null])
+  const [result,setResult]=useState<Result[]>([])
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  const [search,setSearch]=useState('')
+  const [filter,setFilter]=useState(-1)
+  const [page,setPage]=useState(0)
+  const ready=files.every(Boolean)
+  const money=files.every(f=>f && f.map[3]>=0)
+  function reset(next:(Source|null)[]){
+    setExpanded('');setView(0);setVersion(0);setRunId('');setFromArchive(false);setSection('work')
+    setReview(null);setFiles(next);setResult([]);setError('');setFilter(-1);setSearch('');setPage(0)
+  }
+  function replace(i:number,file:Source|null){reset(files.map((f,j)=>j===i?file:f))}
+  async function task(work:()=>Promise<void>){
+    setError(''); setBusy(true)
+    try {await work()} catch(e){setError(e instanceof Error?e.message:'Không thể xử lý file.')} finally {setBusy(false)}
+  }
+  function upload(i:number,file:File){
+    if(demoFiles){setVendorId('');setVendor('');setPeriod('');reset([null,null])}
+    else replace(i,null)
+    void task(async()=>{
+      if(file.size>5242880)throw Error('File vượt quá 5 MB.')
+      const {read}=await import('./excel.ts')
+      const next=source(await read(file.name,await file.arrayBuffer()),i)
+      if(demoFiles) reset(i===0?[next,null]:[null,next])
+      else replace(i,next)
+    })
+  }
+  function run(list:(Source|null)[],sample=false){
+    reset(list)
+    void task(async()=>{
+      const [factory,items]=list.map(f=>entries(f!.sheet,f!.map))
+      if(sample){
+        await request('auth/me')
+      }else{
+        if(!vendorId || !period) throw Error('Chọn nhà thầu và kỳ đối soát trước khi lưu.')
+        const expected=contract?.contractId??'00000000-0000-0000-0000-000000000000'
+        const saved=await request<{runId:string,version:number,review:Review|null}>('reconciliations?vendorId='+vendorId+
+          '&month='+period+'-01&expectedContractId='+expected,{factory,vendor:items})
+        setVersion(saved.version);setReview(saved.review);setRunId(saved.runId)
+      }
+      setResult(compare(factory,items));setView(1)
+    })
+  }
+  function loadRun(run:RunRef){
+    void task(async()=>{
+      const detail=await request<RunDetail>('reconciliations/'+run.runId+'?includeContract=true')
+      reset([null,null]);setFromArchive(true);setVersion(run.version);setRunId(run.runId)
+      setVendor(run.vendor);setVendorId('');setPeriod(run.month.slice(0,7))
+      setReview(detail.review);setResult(fromHistory(detail.rows));setView(1)
+    })
+  }
+  const shown=filterRows(result,filter,search)
+  const stats=React.useMemo(()=>summarize(result),[result])
+  const pages=Math.ceil(shown.length/50)
+  function inspect(status:number){
+    setFilter(status);setSearch('');setPage(0);setExpanded('');setView(2)
+  }
+  function download(rows:Result[]){
+    void task(async()=>{
+      const {save,report}=await import('./excel.ts')
+      const current=await request<Account>('auth/me')
+      if(current.userId!==account.userId) throw Error('Tài khoản đã thay đổi. Hãy tải lại trang.')
+      await save(report(rows,fromArchive?labels:files.map(f=>f!.sheet.name),vendor.trim(),period,review),
+        rows===result?'VendorCheck.xlsx':'VendorCheck-loc.xlsx')
+    })
+  }
+  function demo(){
+    setVendorId('');setVendor('Nhà thầu mẫu');setPeriod('2026-12');run(samples.map(source),true)
+  }
+  const demoFiles=files.some(f=>f && samples.includes(f.sheet))
+  const titles=['Đối soát chi phí lao động','Tổng quan kỳ đối soát','Chi tiết theo nhân viên']
+  return <>
+    <header><div className="bar"><div className="brand"><Layers/>VendorCheck</div>
+      <nav>{['Nhập dữ liệu','Tổng quan','Chi tiết'].map((name,i)=>
+        (prepare||i>0)&&<button key={name} aria-current={section==='work'&&i===view?'page':undefined} disabled={busy||(i>0&&!result.length)} onClick={()=>{
+          if(i===0 && fromArchive){reset([null,null]);setVendor('');setPeriod('')}
+          if(i===0)void task(refresh)
+          setSection('work');setView(i)
+        }}>{name}</button>)}
+        {(['history','costs','contracts'] as const).map(key=>(key!=='contracts'||account.workRole==='Owner')&&
+          <button key={key} disabled={busy} aria-current={section===key?'page':undefined}
+            onClick={()=>void task(async()=>{await refresh();setSection(key)})}>{key==='history'?'Lịch sử':key==='contracts'?'Hợp đồng':'Chi phí'}</button>)}
+        <button disabled={busy} aria-current={section==='approval'?'page':undefined}
+          onClick={()=>showApproval(runId)}>Phê duyệt</button></nav>
+      <div className="account">
+        <span title={account.email}>{account.company}</span>
+        <button type="button" onClick={logout} disabled={busy}><LogOut/>Đăng xuất</button>
+      </div></div></header>
+    <main>
+      {account.accessUntil&&<p className={account.daysLeft!==null&&account.daysLeft<=7?'expiry'+(account.daysLeft<=3?' urgent':''):''} role="status" style={{marginBottom:16}}>
+        {account.company} · {roleNames[account.workRole]} · Gói {account.plan} · Dùng đến hết ngày {account.accessUntil.split('-').reverse().join('/')} (giờ Việt Nam)
+        {account.daysLeft!==null&&account.daysLeft<=7&&<strong>{account.daysLeft===0?'Hết hạn hôm nay':'Còn '+account.daysLeft+' ngày'} · Liên hệ quản trị viên để gia hạn.</strong>}
+      </p>}
+      {error&&<aside role="alert">{error}</aside>}
+      {section==='approval'?<Approvals key={approvalId} account={account} runs={catalog.runs} initialId={approvalId}
+        task={task} refresh={refresh} disabled={busy} open={loadRun}/>:section==='contracts'?<>
+        <h1>Hợp đồng nhà thầu</h1>
+        <Contracts catalog={catalog} task={task} refresh={refresh} initialVendor={vendorId} disabled={busy}/>
+      </>:section==='costs'?<>
+        <h1>Chi phí theo tháng</h1>
+        <p>So sánh bảng công với bảng kê theo phiên mới nhất của mỗi nhà thầu.</p>
+        <CostDashboard {...threshold} runs={catalog.runs} disabled={busy} open={loadRun}/>
+      </>:section==='history'?<><h1>Lịch sử đối soát</h1><p>Mỗi lần đối soát lưu một phiên bản riêng theo nhà thầu và kỳ.</p>
+        <article className="results"><RunList runs={catalog.runs} approval={showApproval} userId={account.userId} task={task} open={loadRun} disabled={busy}/></article>
+      </>:<>
+      <section className="title"><div><small>{demoFiles?'CÓ DỮ LIỆU MẪU':'QUẢN LÝ NHÀ THẦU'}</small><h1>{titles[view]}</h1>
+      <p>{view===0?'So sánh giờ công, tăng ca và số tiền của một nhà thầu trong cùng kỳ.':
+        [vendor.trim(),period,files.map(f=>f?.sheet.name).join('  /  ')].filter(Boolean).join(' · ')}</p></div>
+      {view===0?<button disabled={busy} onClick={demo}><FlaskConical/>Thử dữ liệu mẫu</button>:
+        <button className="primary" disabled={busy} onClick={()=>download(result)}><Download/>Xuất tất cả</button>}</section>
+      {version>0&&<div className="saved">Đã lưu · Phiên bản #{version} · {vendor} · {period}
+        <button className="link" disabled={busy} onClick={()=>showApproval(runId)}>Xem phê duyệt <ArrowRight/></button></div>}
+      {view===0?<><div className="meta">
+        <label>Nhà thầu<select value={vendorId} disabled={busy || demoFiles} onChange={e=>{
+            reset(files);setVendorId(e.target.value);setVendor(catalog.vendors.find(v=>v.vendorId===e.target.value)?.name??'')
+          }}>
+            <option value="">{demoFiles?'Nhà thầu mẫu':catalog.vendors.length?'Chọn nhà thầu':'Liên hệ quản trị viên để thêm nhà thầu'}</option>
+            {catalog.vendors.map(v=><option key={v.vendorId} value={v.vendorId}>{v.code} · {v.name}</option>)}
+          </select></label>
+        <label>Kỳ đối soát<input type="month" disabled={busy||demoFiles} value={period} onChange={e=>{reset(files);setPeriod(e.target.value)}}/></label>
+      </div>
+      {locked&&current&&<aside role="alert">
+        {current.state==='Confirmed'?'Kỳ đã xác nhận. Cần trả về trước khi lập phiên mới.':'Kỳ đã khóa sau khi duyệt.'}
+        <button className="link" disabled={busy} onClick={()=>showApproval(current.runId)}>Xem phê duyệt</button>
+      </aside>}
+      {vendorId&&period&&!demoFiles&&<PriceNotice contract={contract}/>}
+      <p style={{marginTop:12}}>{demoFiles?'Dữ liệu mẫu không được lưu.':'Khi đối soát, hệ thống lưu mã nhân viên, giờ công, OT, số tiền và kết quả theo kỳ. Quản trị viên cần ghi lý do để xem chi tiết. Sau khi hết hạn, dữ liệu được giữ tối thiểu 90 ngày và chỉ xóa khi quản trị viên duyệt.'}</p>
+      <div className="grid">{labels.map((label,i)=>{
+        const f=files[i],sample=samples[i]
+        return <article key={i}>
+          <div className="line"><h2><b>0{i+1}</b>{label}</h2>
+          <button className="link" disabled={busy} onClick={()=>task(async()=>{
+            const {save,workbook}=await import('./excel.ts')
+            if(contract) await save(workbook('Mẫu',templateHeaders(i===1),[]),i?'Bang-ke-hop-dong.xlsx':'Bang-cong-hop-dong.xlsx')
+            else await save(workbook('Mẫu',sample.headers,sample.rows.map(r=>r.cells)),sample.name)
+          })}><Download/>{contract?'Tải mẫu hợp đồng':'Tải mẫu'}</button></div>
+          <label className="upload">
+            <input type="file" aria-label={label} disabled={busy} accept=".xlsx" onChange={e=>{
+              const file=e.target.files?.[0];e.target.value='';if(file)upload(i,file)
+            }}/>
+            {f?<FileSpreadsheet/>:<UploadCloud/>}
+            <strong>{f?f.sheet.name:'Chọn file Excel'}</strong>
+            <span>{f?f.sheet.rows.length+' dòng · Nhấn để đổi file':'.xlsx  ·  Tối đa 5 MB'}</span>
+          </label>
+          {f&&<div className="mapping">{templateHeaders(i===1).map((field,k)=><label key={k}>{field}{k>=3?' · tùy chọn':''}
+            <select value={f.map[k]} disabled={busy} onChange={e=>replace(i,{...f,map:f.map.map((v,j)=>j===k?Number(e.target.value):v)})}>
+              <option value={-1}>{k>=3?'Bỏ qua':'Chọn cột'}</option>
+              {f.sheet.headers.map((h,j)=><option key={j} value={j}>{j+1}. {h}</option>)}
+            </select></label>)}</div>}
+        </article>
+      })}</div>
+      <section className="actions"><p>Sheet đầu tiên · Tiêu đề dòng 1 · Mỗi mã một dòng tổng hợp</p>
+        <div className="buttons"><button disabled={busy} onClick={()=>{setVendorId('');setVendor('');setPeriod('');reset([null,null])}}><RotateCcw/>Làm mới</button>
+        <button className="primary" disabled={busy||!ready||locked} onClick={()=>run(files,demoFiles)}>{busy?'Đang xử lý…':demoFiles?'Đối soát mẫu':'Đối soát và lưu'}<ArrowRight/></button></div>
+      </section>
+      <article className="guide"><h2>Chuẩn bị bảng dữ liệu</h2>
+        <p>1. Dùng cùng mã nhân viên ở cả hai file. Lưu mã dạng văn bản để giữ số 0 đầu.</p>
+        <p>2. Nhập giờ dạng số thập phân, tối đa 2 chữ số sau dấu phẩy. Nhập 0 nếu không tăng ca.</p>
+        <p>3. Dán giá trị thay cho công thức. Tiền và đơn giá nhập bằng số nguyên đồng. Thiếu đơn giá sẽ được đánh dấu khi có hợp đồng.</p>
+        <p>4. Giờ lễ tách khỏi thường và tăng ca. Giờ đêm là phần đã làm trong ba nhóm này. Bỏ qua cột giờ lễ hoặc đêm tương ứng 0 giờ.</p>
+      </article></>:view===1?<section className="overview">
+        {version>0&&<PriceReview review={review} rows={result}/>}
+        {version>0&&<h2 style={{marginTop:24}}>Đối chiếu hai file gốc</h2>}
+        <div className="metrics">{['Tổng mã','Khớp','Cần xác minh','Chênh lệch ròng (đ)'].map((label,i)=>{
+          const value=[result.length,stats.counts[0],result.length-stats.counts[0],stats.paired?stats.net.toLocaleString('vi-VN'):'—'][i]
+          const body=<><span>{label}</span><strong>{value}</strong></>
+          return i===3?<article key={label}>{body}</article>:
+            <button key={label} onClick={()=>inspect([-1,0,-2][i])}>{body}<ArrowRight/></button>
+        })}</div>
+        <div className="grid">
+          <article><h2>Phân loại theo mã</h2>
+            {statuses.map((label,i)=><button className="category" key={label} onClick={()=>inspect(i)}>
+              {label}<meter min={0} max={result.length} value={stats.counts[i]}/>{stats.counts[i]}<ArrowRight/></button>)}
+          </article>
+          <article className="totals"><h2>Chênh lệch số tiền</h2>
+          {stats.paired?<><div>Bảng kê cao hơn<strong>+{stats.higher.toLocaleString('vi-VN')} đ</strong></div>
+            <div>Bảng kê thấp hơn<strong>{stats.lower?'−':''}{stats.lower.toLocaleString('vi-VN')} đ</strong></div>
+            <p>Chỉ tính {stats.paired} mã ghép được 1–1. Chênh lệch ròng bằng tiền bảng kê trừ tiền bảng công.</p></>:
+            <p>{money||(fromArchive&&result.some(r=>[...r.a,...r.b].some(x=>x.amount!==null)))?'Không có mã ghép được 1–1 để so tiền.':'Cần cột tiền ở cả hai file để so tiền trực tiếp.'}</p>}
+            <button className="primary" onClick={()=>inspect(-2)}>Xem các mã cần xác minh<ArrowRight/></button>
+          </article>
+        </div>
+      </section>:<>
+        <article className="results">
+          <div className="tools"><label className="search"><Search/><input placeholder="Tìm mã nhân viên" aria-label="Tìm mã nhân viên" value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/></label>
+          <select aria-label="Lọc trạng thái" value={filter} onChange={e=>{setFilter(Number(e.target.value));setPage(0)}}>
+          <option value={-1}>Tất cả trạng thái</option><option value={-2}>Cần xác minh</option>{statuses.map((s,k)=><option key={s} value={k}>{s}</option>)}</select>
+          <button disabled={busy||!shown.length} onClick={()=>download(shown)}><Download/>Xuất {shown.length} mã đang lọc</button></div>
+          <p className="hint">{shown.length?'Chọn mã nhân viên để xem từng dòng Excel.':'Không có mã phù hợp với bộ lọc.'}</p>
+          <div className="scroll"><table><thead><tr>{['Mã nhân viên','Trạng thái','Giờ công / kê','OT công / kê','Tiền công','Tiền kê','Lệch (đ)','Dòng công / kê'].map(v=><th key={v}>{v}</th>)}</tr></thead>
+          <tbody>{shown.slice(page*50,page*50+50).map(({id,x,y,status,a,b,delta,reason})=>
+            <React.Fragment key={id}><tr><td><button className="link" aria-expanded={expanded===id} onClick={()=>setExpanded(expanded===id?'':id)}>{id} {expanded===id?'−':'+'}</button></td><td><em className={status?'warn':'ok'}>{statuses[status]}</em>{reason&&<div>{reason}</div>}</td>
+            <td>{fmt(x?.hours)} / {fmt(y?.hours)}</td><td>{fmt(x?.ot)} / {fmt(y?.ot)}</td>
+            <td>{fmt(x?.amount)}</td><td>{fmt(y?.amount)}</td><td>{delta!=null&&delta>0?'+':''}{fmt(delta)}</td>
+            <td>{a.map(v=>v.row).join(', ')||'—'} / {b.map(v=>v.row).join(', ')||'—'}</td></tr>
+            {expanded===id&&<tr><td colSpan={8} className="detail">
+              {[a,b].map((list,i)=><section key={i}><strong>{labels[i]}</strong>
+                {list.length?list.map(r=><p key={r.row}>Dòng {r.row} · {fmt(r.hours)} giờ thường · {fmt(r.ot)} giờ tăng ca {extraText(r)&&' · '+extraText(r)} · {fmt(r.amount)} đ</p>):<p>Không có dòng tương ứng</p>}
+              </section>)}
+            </td></tr>}</React.Fragment>)}</tbody></table></div>
+          <div className="tools"><span>{shown.length} mã {pages>1&&'· Trang '+(page+1)+'/'+pages}</span>
+          {pages>1&&<><button disabled={!page} onClick={()=>setPage(page-1)}>Trước</button><button disabled={page+1>=pages} onClick={()=>setPage(page+1)}>Sau</button></>}</div>
+        </article>
+      </>}</>}
+    </main></>
+}
+createRoot(document.getElementById('root')!).render(
+  <AuthGate>{(account,logout)=>account.role==='Admin'?<Admin logout={logout} userId={account.userId}/>:<App account={account} logout={logout}/>}</AuthGate>
+)

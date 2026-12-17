@@ -1,0 +1,649 @@
+import {mockDelivery} from './mock-delivery.ts'
+import {execFileSync} from 'node:child_process'
+import {test, before, after} from 'node:test'
+import assert from 'node:assert/strict'
+import {samples,entries,suggest,compare,summarize} from '../frontend/check.ts'
+
+assert.match(process.env.VC_TEST_DATABASE??'',/^vendorcheck_test_[a-f0-9]{32}$/)
+const api='https://127.0.0.1:5191/api'
+const delivery=await mockDelivery()
+after(()=>delivery.close())
+const phone='090 123 4567'
+const adminPassword=crypto.randomUUID()
+const adminEmail='admin@vendorcheck.local'
+const email=crypto.randomUUID()+'@example.invalid'
+const password=crypto.randomUUID()
+let cookie='',admin='',company='',user='',vendor=''
+const headers=()=>({'Content-Type':'application/json','X-VendorCheck':'1',Cookie:cookie})
+async function request(path:string,session:string,body?:unknown,code=200){
+  const r=await fetch(api+'/v1/'+path,{method:body===undefined?'GET':'POST',
+    headers:{...headers(),Cookie:session},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)})
+  assert.equal(r.status,code,path+' returned '+r.status)
+  return r
+}
+async function sendOtp(body:object,channel='email'){
+  const count=delivery.messages.length
+  const r=await request('auth/login','',{...body,channel,to:'other@example.invalid',phone:'+12025550199'},202)
+  assert.equal(r.headers.has('set-cookie'),false)
+  const challenge=await r.json()
+  assert.equal('code' in challenge,false)
+  assert.equal(delivery.messages.length,count+1)
+  const sent=delivery.messages.at(-1)!
+  assert.equal(sent.channel,channel)
+  assert.equal(sent.purge,false)
+  assert.ok(challenge.destination!==sent.to)
+  assert.equal(challenge.challengeId.length,32)
+  return {challengeId:challenge.challengeId,code:sent.code}
+}
+async function login(email:string,password:string,newPassword?:string,code=200,channel='email'){
+  const body={email,password,newPassword}
+  const start=await request('auth/login','',body,code===200?202:code)
+  assert.equal(start.headers.has('set-cookie'),false)
+  if(code!==200)return ''
+  const step=await start.json()
+  assert.deepEqual(step.methods.map(m=>m.channel),['email','sms'])
+  assert.equal('setupKey' in step,false)
+  const answer=await sendOtp(body,channel)
+  if(channel==='email')assert.equal(delivery.messages.at(-1)!.to,email===adminEmail?'admin@example.invalid':email)
+  const r=await request('auth/login','',{...body,...answer})
+  const header=r.headers.get('set-cookie')??''
+  assert.match(header,/httponly/i)
+  assert.match(header,/; secure/i)
+  assert.match(header,/samesite=strict/i)
+  return header.split(';')[0]
+}
+async function post(path:string,data={},code=200){
+  return (await request('admin/'+path,admin,data,code)).json()
+}
+const companyPath=()=> 'companies/'+company
+
+before(async()=>{
+  const initial=crypto.randomUUID()
+  execFileSync('dotnet',['backend/bin/Release/net10.0/VendorCheck.Api.dll','--init-admin'],{input:initial+'\n'})
+  await login('admin@vendorcheck.local',initial,undefined,428)
+  const setup={email:adminEmail,password:initial,newPassword:adminPassword}
+  const challenge=await request('auth/login','',setup,202)
+  assert.equal(challenge.headers.has('set-cookie'),false)
+  assert.equal(delivery.messages.length,0)
+  assert.equal((await challenge.json()).methods.length,2)
+  await request('auth/login','',{...setup,channel:'authenticator'},400)
+  const answer=await sendOtp(setup,'sms')
+  assert.equal(delivery.messages.at(-1)!.to,'+12025550101')
+  const resend=await request('auth/login','',{...setup,channel:'email'},429)
+  assert.ok(Number(resend.headers.get('Retry-After'))>0)
+  assert.equal(delivery.messages.length,1)
+  await request('auth/login','',{...setup,...answer,code:'abc123'},401)
+  await login(adminEmail,initial,undefined,428)
+  const complete=await request('auth/login','',{...setup,...answer})
+  const original=complete.headers.get('set-cookie')!.split(';')[0]
+  await request('auth/login','',{email:adminEmail,password:adminPassword,...answer},401)
+  admin=await login(adminEmail,adminPassword)
+  await request('admin',original,undefined,401)
+  company=(await post('companies',{name:'A',accessUntil:'2099-12-31'})).tenantId
+  await request('admin/'+companyPath()+'/users',admin,{email},400)
+  await request('admin/'+companyPath()+'/users',admin,{email,phone:'0123'},400)
+  await request('admin/'+companyPath()+'/users',admin,{phone},400)
+  const client=await post(companyPath()+'/users',{email,phone,role:'Admin'})
+  user=client.userId
+  await login(email,client.password,undefined,428)
+  cookie=await login(email,client.password,password,200,'sms')
+  assert.equal(delivery.messages.at(-1)!.to,'+84901234567')
+  vendor=(await post(companyPath()+'/vendors',{code:'V',name:'Example'})).vendorId
+})
+
+test('đóng đăng ký, không tự nâng quyền, mật khẩu tạm và đăng xuất',async()=>{
+  await request('auth/register','',{company:'x',email,password},404)
+  await request('admin',cookie,undefined,403)
+  await request('admin/companies',cookie,{name:'X'},403)
+  await request('reconciliations',admin,undefined,403)
+  const me=await (await request('auth/me',cookie)).json()
+  assert.equal(me.tenantId,company)
+  assert.equal(me.role,'Owner')
+  assert.equal('passwordHash' in me,false)
+  await request('admin/'+companyPath()+'/users',admin,{phone,email:email.toUpperCase()},409)
+  const logout=await request('auth/logout',cookie,{},204)
+  assert.match(logout.headers.get('set-cookie')??'',/VendorCheck.Test=;/)
+  await request('auth/me',cookie,undefined,401)
+  cookie=await login(email,password)
+})
+
+test('lưu phiên bản, kiểm tra chéo doanh nghiệp, khóa, nhật ký và gia hạn',async()=>{
+  const rows={factory:[{...basic,row:5}],vendor:[{...basic,row:8,amount:100}]}
+  const path='reconciliations?vendorId='+vendor+'&month=2026-12-01'
+  const one=await (await request(path,cookie,rows)).json()
+  assert.equal(one.version,1)
+  const two=await (await request(path,cookie,rows)).json()
+  assert.equal(two.version,2)
+  const list=await (await request('reconciliations',cookie)).json()
+  assert.equal(list.runs.length,2)
+  assert.equal(list.runs[0].net,'-119900')
+  const detail='reconciliations/'+one.runId
+  assert.deepEqual((await (await request(detail,cookie)).json()).map((r:any)=>r.rowNumber),[5,8])
+  const revised={factory:[{...basic,row:6,ot:2}],vendor:[{...basic,row:9,amount:200}]}
+  const three=await (await request(path,cookie,revised)).json()
+  const anotherPeriod=await (await request(path.replace('12-01','11-01'),cookie,rows)).json()
+  const extra=(await post(companyPath()+'/vendors',{code:'V2',name:'Example'})).vendorId
+  const anotherVendor=await (await request(path.replace(vendor,extra),cookie,rows)).json()
+  const comparePath='reconciliations/compare/'+one.runId+'/'+three.runId
+  const auditCompare='admin/'+companyPath()+'/compare/'+one.runId+'/'+three.runId
+  const costs='reconciliations/costs?through=2026-12-01'
+  const adminCosts='admin/'+companyPath()+'/costs?through=2026-12-01'
+  await request(costs,'',undefined,401)
+  await request(costs,admin,undefined,403)
+  await request(adminCosts,cookie,undefined,403)
+  const summary=await (await request(costs,cookie)).json()
+  assert.deepEqual(summary.map(r=>r.runId),[three.runId,anotherVendor.runId,anotherPeriod.runId])
+  assert.deepEqual(summary[0],{runId:three.runId,vendorId:vendor,code:'V',vendor:'Example',month:'2026-12-01',
+    version:3,paired:1,factory:'120000',invoiced:'200',higher:'0',lower:'119800'})
+  const reason={reason:'Kiểm tra chỉnh sửa'}
+  const pair=await (await request(comparePath,cookie)).json()
+  assert.deepEqual(pair.before.map(r=>r.rowNumber),[5,8])
+  assert.deepEqual(pair.after.map(r=>r.rowNumber),[6,9])
+  assert.equal(pair.after[0].ot,2)
+  assert.equal(pair.after[1].amount,200)
+  await request(comparePath,'',undefined,401)
+  await request(comparePath,admin,undefined,403)
+  await request(auditCompare,cookie,reason,403)
+  await request(auditCompare,admin,{reason:'ngắn'},400)
+  await request(auditCompare+'/export',admin,{reason:' '},400)
+  for(const [left,right] of [[one,one],[one,anotherVendor],[one,anotherPeriod],[three,two]]){
+    const suffix='/compare/'+left.runId+'/'+right.runId
+    await request('reconciliations'+suffix,cookie,undefined,404)
+    await request('admin/'+companyPath()+suffix,admin,reason,404)
+    await request('admin/'+companyPath()+suffix+'/export',admin,reason,404)
+  }
+  const b=(await post('companies',{name:'A',accessUntil:'2099-12-31'})).tenantId
+  const other=await post('companies/'+b+'/users',{phone,email:crypto.randomUUID()+'@example.invalid'})
+  const second=await login(other.email,other.password,crypto.randomUUID())
+  assert.deepEqual(await (await request(costs+'&tenantId='+company,second)).json(),[])
+  assert.deepEqual(await (await request(adminCosts.replace(company,b),admin)).json(),[])
+  await request(detail,second,undefined,404)
+  await request(comparePath,second,undefined,404)
+  await request(auditCompare.replace(company,b),admin,reason,404)
+  const events=async()=> (await (await request('admin',admin)).json()).events.filter(e=>e.action.includes('so sánh'))
+  assert.equal((await events()).length,0)
+  assert.deepEqual(await (await request(auditCompare,admin,reason)).json(),pair)
+  assert.equal((await events()).length,2)
+  await request(path,second,rows,404)
+  assert.equal((await (await request('reconciliations',second)).json()).runs.length,0)
+  const auditPath=companyPath()+'/runs/'+one.runId
+  await request('admin/'+auditPath,admin,{reason:' '},400)
+  assert.equal((await post(auditPath,{reason:'Test before lock'})).length,2)
+  await post('users/'+user+'/block')
+  await request(detail,cookie,undefined,401)
+  await login(email,password,undefined,403)
+  await post('users/'+user+'/unblock')
+  await request(detail,cookie,undefined,401)
+  cookie=await login(email,password)
+  const access=companyPath()+'/access'
+  await post(access,{blocked:true})
+  await request(detail,cookie,undefined,401)
+  await request(costs,cookie,undefined,401)
+  assert.deepEqual(await (await request(adminCosts,admin)).json(),summary)
+  await request(path,cookie,rows,401)
+  await request('admin/'+auditPath,admin,{reason:' '},400)
+  assert.equal((await post(auditPath,{reason:'Test support'})).length,2)
+  const audit=await (await request('admin',admin)).json()
+  assert.equal(audit.events.filter((e:any)=>e.targetId===one.runId && e.action==='Xem chi tiết đối soát').length,2)
+  await request(comparePath,cookie,undefined,401)
+  assert.deepEqual(await (await request(auditCompare,admin,reason)).json(),pair)
+  assert.deepEqual(await (await request(auditCompare+'/export',admin,reason)).json(),{allowed:true})
+  const logged=await events()
+  assert.equal(logged.length,6)
+  for(const id of [one.runId,three.runId]){
+    const target=logged.filter(e=>e.targetId===id&&e.reason===reason.reason&&e.tenantId===company)
+    assert.equal(target.filter(e=>e.action.startsWith('Xem')).length,2)
+    assert.equal(target.filter(e=>e.action.startsWith('Yêu cầu xuất')).length,1)
+  }
+  assert.ok(audit.events.some((e:any)=>e.reason==='Test support' && e.targetId===one.runId))
+  await post(access,{blocked:false})
+  const activeBeforeExpiry=await login(email,password)
+  await post(access,{accessUntil:'2020-01-01'})
+  await request(detail,activeBeforeExpiry,undefined,401)
+  await login(email,password,undefined,403)
+  await post(access,{accessUntil:'2099-12-31'})
+  await request(detail,activeBeforeExpiry,undefined,401)
+  cookie=await login(email,password)
+  await request(detail,cookie)
+  await post(companyPath()+'/vendors/'+vendor+'/archive')
+  assert.deepEqual(await (await request(costs,cookie)).json(),summary)
+  await request(path,cookie,rows,404)
+  await request(detail,cookie)
+  assert.deepEqual(await (await request(comparePath,cookie)).json(),pair)
+  const reset=await post('users/'+user+'/reset')
+  await request(detail,cookie,undefined,401)
+  await login(email,password,undefined,401)
+  cookie=await login(email,reset.password,crypto.randomUUID())
+})
+
+test('chi phí chỉ lấy phiên mới nhất, giữ tiền chính xác và loại dòng không ghép 1–1',async()=>{
+  const v=(await post(companyPath()+'/vendors',{code:'COST',name:'Monthly'})).vendorId
+  const save=async(month:string,factory:unknown[],items:unknown[])=>{
+    const url='reconciliations?vendorId='+v+'&month='+month+'-01'
+    return (await request(url,cookie,{factory,vendor:items})).json()
+  }
+  const row=(id:string,amount:number|null)=>({...basic,id,amount})
+  await save('2027-01',[basic],[basic])
+  await save('2027-02',[basic],[basic])
+  const changed=await save('2027-02',
+    [row('A',100),row('a',80),row('X',70),row('X',80),row('Y',100),row('Z',100),row('Z',100)],
+    [row('a',20),row('A',180),row('X',200),row('W',190)])
+  await save('2027-03',[basic],[basic])
+  await save('2027-03',[row('A',null)],[row('A',null)])
+  await save('2027-04',[row('A',0)],[row('A',0)])
+  const factory=Array.from({length:10000},(_,i)=>row(String(i),0))
+  const vendor=factory.map(r=>({...r,amount:999999999999}))
+  vendor[0].amount--
+  await save('2027-05',factory,vendor)
+  await save('2028-02',[basic],[basic])
+  const path='reconciliations/costs?through=2028-01-01'
+  const result=await (await request(path,cookie)).json()
+  assert.deepEqual(result.map(r=>[r.month,r.paired,r.higher,r.lower,r.factory,r.invoiced]),[
+    ['2027-05-01',10000,'9999999999989999','0','0','9999999999989999'],
+    ['2027-04-01',1,'0','0','0','0'],
+    ['2027-03-01',0,null,null,null,null],
+    ['2027-02-01',2,'80','60','180','200']
+  ])
+  assert.equal(result.at(-1).runId,changed.runId)
+  assert.equal(result.at(-1).version,2)
+  await request('reconciliations/costs',cookie,undefined,400)
+  await request(path.replace('-01-01','-01-02'),cookie,undefined,400)
+  await request('admin/companies/'+crypto.randomUUID()+'/costs?through=2028-01-01',admin,undefined,404)
+})
+
+const terms={code:'HD-01',startMonth:'2026-05-01',endMonth:'2026-07-01',
+  regularRate:30000,otRate:45000,holidayRate:90000,nightRate:40000}
+test('hợp đồng theo tháng, kiểm tra giá và thanh toán, bảo toàn lịch sử',async()=>{
+  const id=(await post('companies',{name:'Pricing',accessUntil:'2099-12-31'})).tenantId
+  const path='companies/'+id
+  const u=await post(path+'/users',{phone,email:crypto.randomUUID()+'@example.invalid'})
+  const s=await login(u.email,u.password,crypto.randomUUID())
+  const v=(await post(path+'/vendors',{code:'P',name:'Vendor'})).vendorId
+  const url='contracts/'+v
+  const save='reconciliations?vendorId='+v+'&month=2026-07-01'
+  const row={...basic,ot:2,holiday:1,night:3,amount:null}
+  const input={factory:[row],vendor:[{...row,amount:560000,regularRate:31000,otRate:45000,nightRate:40000}]}
+  await request(url,'',{terms},401)
+  await request(url,cookie,{terms},404)
+  await request('admin/'+path+'/'+url,s,{terms},403)
+  await request(url,s,{terms:{...terms,otRate:-1}},400)
+  await request(url,s,{terms:{...terms,endMonth:'2026-04-01'}},400)
+  await request(url,s,{terms:{...terms,startMonth:'2026-05-02'}},400)
+  const route='admin/'+path+'/'+url
+  const first=await post(path+'/'+url,{terms})
+  const contract=first.contractId
+  assert.ok(contract)
+  assert.equal((await (await request('reconciliations',cookie)).json()).contracts.some(c=>c.contractId===contract),false)
+  await request(url,s,{terms:{...terms,startMonth:'2026-07-01',endMonth:'2026-12-01'}},409)
+  const race=await Promise.all(['08','09'].map(m=>fetch(api+'/v1/'+url,{method:'POST',headers:{...headers(),Cookie:s},
+    body:JSON.stringify({terms:{...terms,startMonth:'2026-'+m+'-01',endMonth:'2026-10-01'}})})))
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+  const plain={factory:[basic],vendor:[basic]}
+  const old=await (await request(save.replace('07-01','04-01'),s,input)).json()
+  assert.equal(old.summary.matched,1)
+  assert.equal(old.summary.paired,0)
+  assert.equal(old.review,null)
+  await request(save,s,{...input,factory:[{...row,holiday:0.001}]},400)
+  await request(save,s,{...input,vendor:[{...row,regularRate:-1}]},400)
+  await request(save,s,{...input,factory:[{...row,night:11.01}]},400)
+  const night={...basic,night:2,amount:320000,ot:0}
+  const checked=await (await request(save,s,{factory:[night],vendor:[{...night,regularRate:30000,nightRate:5000}]})).json()
+  assert.equal(checked.review.expected,'320000')
+  assert.equal(checked.review.lines[0].delta,'0')
+  assert.deepEqual(checked.review.lines[0].wrongRates,['Phụ cấp đêm'])
+  const result=await (await request(save+'&expectedContractId='+contract,s,input)).json()
+  const check=result.review
+  assert.equal(check.expected,'540000')
+  assert.equal(check.requested,'560000')
+  assert.equal(check.higher,'20000')
+  assert.equal(result.summary.paired,0)
+  assert.deepEqual(check.lines,[{id:'001',expected:'540000',delta:'20000',wrongRates:['Thường'],missingRates:['Ngày lễ']}])
+  const dup=await (await request(save,s,{...input,factory:[row,row]})).json()
+  assert.equal(dup.review.expected,null)
+  assert.equal(dup.review.lines.length,0)
+  const revised={...terms,regularRate:30001}
+  await request(url,s,{terms:{...terms,endMonth:'2026-11-01'},replaces:contract},409)
+  assert.equal((await (await request(save,s,input)).json()).review.expected,'540000')
+  const replacement=await (await request(url,s,{terms:revised,replaces:contract})).json()
+  await request(save+'&expectedContractId='+contract,s,input,409)
+  const half={...basic,hours:0.5,amount:15000}
+  const latest=await (await request(save.replace('07-01','05-01'),s,{factory:[half],vendor:[half]})).json()
+  assert.equal(latest.review.expected,'15001')
+  assert.equal(latest.review.lower,'1')
+  await request(route,admin,{replaces:replacement.contractId,archive:true})
+  assert.equal((await (await request(save,s,plain)).json()).review,null)
+  const detail='reconciliations/'+result.runId+'?includeContract=true'
+  const saved=await (await request(detail,s)).json()
+  assert.equal(saved.review.expected,check.expected)
+  assert.deepEqual(saved.review.lines,check.lines)
+  assert.equal(saved.rows[1].regularRate,31000)
+  await request(detail,cookie,undefined,404)
+  await post(path+'/access',{blocked:true})
+  await request(url,s,{terms},401)
+  const audit='admin/'+path+'/runs/'+result.runId+'?includeContract=true'
+  await request(audit,admin,{reason:' '},400)
+  assert.deepEqual((await (await request(audit,admin,{reason:'Kiểm tra giá'})).json()).review,saved.review)
+})
+
+test('phê duyệt tách người lập và người xác nhận khỏi người duyệt, khóa kỳ và chỉ trả đủ một lần',async()=>{
+  const id=(await post('companies',{name:'Approval',plan:'Pro',accessUntil:'2099-12-31'})).tenantId
+  const path='companies/'+id
+  async function member(workRole:string){
+    const user=await post(path+'/users',{phone,email:crypto.randomUUID()+'@example.invalid',workRole})
+    const pass=crypto.randomUUID()
+    const session=await login(user.email,user.password,pass)
+    assert.equal((await (await request('auth/me',session)).json()).workRole,workRole)
+    return {...user,pass,session}
+  }
+  await request('admin/'+path+'/users',admin,{phone,email:'x@example.invalid',workRole:'Admin'},400)
+  const owner=await member('Owner'),maker=await member('Reconciler')
+  const manager=await member('Manager'),book=await member('Accountant')
+  const role='admin/users/'+maker.userId+'/work-role'
+  await request(role,owner.session,{workRole:'Owner'},403)
+  await request(role,admin,{workRole:'Guest'},400)
+  const {vendorId}=await post(path+'/vendors',{code:'APR',name:'Supplier'})
+  const url='reconciliations?vendorId='+vendorId+'&month=2026-06-01'
+  const rows={factory:[{...basic,amount:240000}],vendor:[{...basic,amount:250000,regularRate:30000}]}
+  for(const person of [manager,book]){
+    await request(url,person.session,rows,403)
+    await request('reconciliations/preview',person.session,rows,403)
+  }
+  await request('contracts/'+vendorId,maker.session,{terms},403)
+  await request('contracts/'+vendorId,owner.session,{terms})
+  const save=async()=> (await request(url,maker.session,rows)).json()
+  const route=(r:any)=>'reconciliations/'+r.runId+'/approval'
+  const info=async(p:string)=> (await request(p,owner.session)).json()
+  const first=route(await save())
+  const p=route(await save())
+  const confirm={action:'confirm',from:'Pending',amount:'240000'}
+  const explain={...confirm,note:'Đã kiểm tra giá đã ký'}
+  const approve={action:'approve',from:'Confirmed'}
+  const pay={action:'pay',from:'Approved',reference:'PC-12'}
+  await request(first,maker.session,explain,409)
+  assert.equal((await info(first)).latest,false)
+  await request(p,'',undefined,401)
+  await request(p,admin,undefined,403)
+  await request(p,admin,explain,403)
+  await request(p,cookie,undefined,404)
+  await request(p,cookie,explain,404)
+  const draft=await info(p)
+  assert.equal(draft.basis.expected,'240000')
+  assert.equal(draft.basis.requested,'250000')
+  assert.equal(draft.events[0].actorId,maker.userId)
+  await request(p,manager.session,confirm,403)
+  await request(p,maker.session,confirm,400)
+  for(const amount of ['0','-1','1e5','20.1','12345678901234567890123'])
+    await request(p,maker.session,{...explain,amount},400)
+  await request(p,owner.session,{...explain,actorId:manager.userId},400)
+  await request(p,owner.session,explain)
+  await request(p,owner.session,approve,403)
+  await request(p,book.session,approve,403)
+  await request(p,book.session,{...pay,from:'Confirmed'},409)
+  assert.equal((await (await request(url,maker.session,rows,409)).json()).code,'period_locked')
+  await request(p,manager.session,{from:'Confirmed',action:'return'},400)
+  await request(p,manager.session,{from:'Confirmed',action:'return',note:'Sửa lại bảng kê'})
+  await request(p,maker.session,{...explain,from:'Returned'},409)
+  assert.equal((await info(p)).events.at(-1).state,'Returned')
+  const next=await save()
+  const current=route(next)
+  assert.equal(next.version,3)
+  await request(current,owner.session,{...explain,amount:'239999'})
+  await request(role,admin,{workRole:'Manager'})
+  await request('auth/me',maker.session,undefined,401)
+  const promoted=await login(maker.email,maker.pass)
+  await request(current,promoted,approve,403)
+  await request(current,manager.session,{...approve,amount:'1'},400)
+  await request(current,manager.session,approve)
+  await request(url,owner.session,rows,409)
+  await request(current,manager.session,{action:'return',from:'Approved',note:'Trả lại'},409)
+  await request(current,manager.session,pay,403)
+  await request(current,book.session,{...pay,reference:'   '},400)
+  await request(current,book.session,{...pay,amount:'1'},400)
+  const race=await Promise.all([1,2].map(()=>fetch(api+'/v1/'+current,{method:'POST',
+    headers:{...headers(),Cookie:book.session},body:JSON.stringify(pay)})))
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+  await request(url,owner.session,rows,409)
+  const events=(await info(current)).events
+  assert.deepEqual(events.map((e:any)=>e.state),['Pending','Confirmed','Approved','Paid'])
+  assert.deepEqual(events.map((e:any)=>e.amount),[null,'239999','239999','239999'])
+  assert.equal(events.at(-1).reference,'PC-12')
+  assert.equal(events[0].workRole,'Reconciler')
+  const list=await (await request('admin/'+path+'/data',admin)).json()
+  assert.equal(list.runs.find((r:any)=>r.runId===next.runId).state,'Paid')
+  assert.ok(!JSON.stringify(list).includes('PC-12'))
+  await post(path+'/access',{blocked:true})
+  await request(current,book.session,undefined,401)
+  const audit='admin/'+path+'/runs/'+next.runId+'?includeContract=true'
+  await request(audit,admin,{reason:''},400)
+  assert.deepEqual((await (await request(audit,admin,{reason:'Tra chứng từ'})).json()).events,events)
+  const actions=(await (await request('admin',admin)).json()).events
+  assert.ok(actions.some((e:any)=>e.targetId===maker.userId&&e.action==='Đổi vai trò'))
+  assert.ok(actions.some((e:any)=>e.targetId===next.runId&&e.reason==='Tra chứng từ'))
+})
+
+test('Trial hai người, gợi ý theo hợp đồng, thiếu căn cứ và tranh chấp khi nộp lại',async()=>{
+  const id=(await post('companies',{name:'Two owners',accessUntil:'2099-12-31'})).tenantId
+  const path='companies/'+id
+  const seats=[]
+  for(let i=0;i<2;i++){
+    const u=await post(path+'/users',{phone,email:crypto.randomUUID()+'@example.invalid'})
+    seats.push(await login(u.email,u.password,crypto.randomUUID()))
+  }
+  const [a,b]=seats
+  const {vendorId}=await post(path+'/vendors',{code:'A',name:'Vendor'})
+  await request('contracts/'+vendorId,a,{terms})
+  const data={factory:[{...basic,amount:240000}],vendor:[{...basic,amount:240000,regularRate:30000}]}
+  const url='reconciliations?vendorId='+vendorId+'&month=2026-06-01'
+  const save=async(at:string,rows=data)=>'reconciliations/'+(await (await request(at,a,rows)).json()).runId+'/approval'
+  const confirm={from:'Pending',action:'confirm',amount:'240000'}
+  // A pre-migration version has rows but no trustworthy creator. It must remain read-only.
+  const legacy=crypto.randomUUID()
+  const fixture=process.env.VC_TEST_DATABASE!
+  assert.match(fixture,/^vendorcheck_test_[a-f0-9]{32}$/)
+  for(const key of [id,vendorId])assert.match(key,/^[a-f0-9-]{36}$/)
+  execFileSync('psql',['-X','-w','-h','127.0.0.1','-p','55432','-U','vendorcheck_owner','-d',fixture,'-v','ON_ERROR_STOP=1'],
+    {input:`BEGIN; SET LOCAL vendorcheck.tenant_id='${id}';
+      INSERT INTO "ReconciliationRuns" ("TenantId","RunId","VendorId","Month","Matched","Changed","MissingFactory","MissingVendor","Duplicate","Paired")
+      VALUES ('${id}','${legacy}','${vendorId}','2026-06-01',1,0,0,0,0,0);
+      INSERT INTO "ReconciliationRows" ("TenantId","RunId","Source","RowNumber","WorkerCode","Hours","Ot")
+      VALUES ('${id}','${legacy}','factory',2,'001',8,0),('${id}','${legacy}','vendor',2,'001',8,0);
+      COMMIT;`})
+  const old='reconciliations/'+legacy
+  assert.equal((await (await request(old,b)).json()).length,2)
+  assert.deepEqual((await (await request(old+'/approval',b)).json()).events,[])
+  assert.equal((await (await request('reconciliations',b)).json()).runs[0].state,'Legacy')
+  await request(old+'/approval',b,{...confirm,note:'Không thể xác nhận'},409)
+  const returned=await save(url)
+  await request(returned,b,{action:'return',from:'Pending',note:'Thiếu chứng từ'})
+  await request(returned,a,confirm,409)
+  for(const p of [await save(url.replace('06-01','12-01')),await save(url,{...data,vendor:[...data.vendor,...data.vendor]})]){
+    const {basis}=await (await request(p,a)).json()
+    assert.equal(basis.expected,null)
+    assert.ok(basis.warnings.length)
+    await request(p,a,confirm,400)
+    await request(p,a,{...confirm,note:'Theo biên bản điều chỉnh',amount:'9007199254740993'})
+    assert.equal((await (await request(p,a)).json()).events.at(-1).amount,'9007199254740993')
+    await request(p,b,{from:'Confirmed',action:'return',note:'Kiểm tra lại'})
+  }
+  const p=await save(url)
+  const basis=(await (await request(p,a)).json()).basis
+  assert.equal(basis.expected,'240000')
+  assert.deepEqual(basis.warnings,[])
+  await request(p,a,{...confirm,amount:'239000'},400)
+  const race=await Promise.all([[p,confirm],[url,data]].map(([path,body])=>fetch(api+'/v1/'+path,
+    {method:'POST',headers:{...headers(),Cookie:a},body:JSON.stringify(body)})))
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+  const latest=race[0].ok?p:'reconciliations/'+(await race[1].json()).runId+'/approval'
+  if(latest!==p)await request(latest,a,confirm)
+  await request(latest,a,{from:'Confirmed',action:'approve'},403)
+  await request(latest,b,{from:'Confirmed',action:'approve'})
+  await request(latest,a,{from:'Approved',action:'pay',reference:'CT-01'})
+  assert.equal((await (await request(latest,b)).json()).events.at(-1).state,'Paid')
+})
+
+test('giới hạn áp dụng khi tạo và kích hoạt lại, hạ gói giữ dữ liệu',async()=>{
+  const id=(await post('companies',{name:'Quota',accessUntil:'2099-12-31',plan:'Trial'})).tenantId
+  const path='companies/'+id
+  const add=(i:number)=>({phone,email:crypto.randomUUID()+i+'@example.invalid'})
+  const first=await post(path+'/users',add(0))
+  const attempts=await Promise.all([1,2].map(i=>fetch(api+'/v1/admin/'+path+'/users',{
+    method:'POST',headers:{...headers(),Cookie:admin},body:JSON.stringify(add(i))})))
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,422])
+  await post('users/'+first.userId+'/block')
+  await post(path+'/users',add(3))
+  await request('admin/users/'+first.userId+'/unblock',admin,{},422)
+  for(let i=0;i<3;i++)await post(path+'/vendors',{code:'V'+i,name:'Vendor'})
+  await request('admin/'+path+'/vendors',admin,{code:'V4',name:'Vendor'},422)
+  await post(path+'/access',{plan:'Basic'})
+  await post('users/'+first.userId+'/unblock')
+  await post(path+'/vendors',{code:'V4',name:'Vendor'})
+  await post(path+'/access',{plan:'Trial'})
+  assert.equal((await (await request('admin/'+path+'/data',admin)).json()).vendors.length,4)
+  await request('admin/'+path+'/access',admin,{plan:'unknown'},400)
+  await post(path+'/access',{plan:'Pro'})
+  await post(path+'/vendors',{code:'V5',name:'Vendor'})
+})
+
+test('chờ đủ 90 ngày, xác nhận tên và mã mới, xóa đúng một doanh nghiệp',async()=>{
+  const id=(await post('companies',{name:'Retention',accessUntil:'2099-12-31'})).tenantId
+  assert.ok(/^[a-f0-9-]{36}$/.test(id))
+  const path='companies/'+id
+  const user=await post(path+'/users',{phone,email:crypto.randomUUID()+'@example.invalid'})
+  const session=await login(user.email,user.password,crypto.randomUUID())
+  const v=await post(path+'/vendors',{code:'TEMP',name:'Vendor'})
+  await request('contracts/'+v.vendorId,session,{terms:{...terms,endMonth:'2026-12-01'}})
+  await request('reconciliations?vendorId='+v.vendorId+'&month=2026-12-01',session,{factory:[basic],vendor:[basic]})
+  await post(path+'/access',{accessUntil:'2020-01-01'})
+  const dashboard=await (await request('admin',admin)).json()
+  const company=dashboard.companies.find((c:any)=>c.tenantId===id)
+  assert.equal((Date.parse(company.purgeAfter)-Date.parse(dashboard.today))/86400000,90)
+  const input={confirmation:'Retention',channel:'email',revision:company.revision}
+  const route='admin/'+path+'/purge'
+  await request(route+'-otp',admin,input,409)
+  await request(route+'-otp',session,input,401)
+  // Advance only the retention fixture in the isolated test database.
+  execFileSync('psql',['-X','-w','-h','127.0.0.1','-p','55432','-U','vendorcheck_owner','-d',process.env.VC_TEST_DATABASE!,'-v','ON_ERROR_STOP=1'],
+    {input:`BEGIN; SET LOCAL vendorcheck.tenant_id='${id}'; UPDATE "Tenants" SET "PurgeAfter"='2020-04-01' WHERE "TenantId"='${id}'; COMMIT;`})
+  await request(route+'-otp',admin,{...input,confirmation:'Other'},409)
+  const sent=await (await request(route+'-otp',admin,input,202)).json()
+  const message=delivery.messages.at(-1)!
+  assert.ok(message.purge)
+  assert.equal(message.to,'admin@example.invalid')
+  const confirmation={confirmation:input.confirmation,revision:input.revision,
+    challengeId:sent.challengeId,code:message.code}
+  await request('auth/login','',{email:adminEmail,password:adminPassword,...confirmation},401)
+  await request(route,admin,{...confirmation,code:'abc123'},403)
+  await request(route,admin,confirmation)
+  await request('admin/'+path+'/data',admin,undefined,404)
+  const after=await (await request('admin',admin)).json()
+  assert.ok(after.events.some((e:any)=>e.tenantId===id && e.action.startsWith('Duyệt xóa')))
+  assert.ok(!after.users.some((u:any)=>u.tenantId===id))
+  await request('reconciliations',cookie)
+})
+
+test('từ chối mã cũ, khóa, đổi số, giới hạn lần nhập và lỗi gửi',async()=>{
+  const id=(await post('companies',{name:'OTP',accessUntil:'2099-12-31',plan:'Pro'})).tenantId
+  const newUser=(phone='0901234567')=>post('companies/'+id+'/users',{phone,email:crypto.randomUUID()+'@example.invalid'})
+  const client=await newUser()
+  const body={email:client.email,password:client.password,newPassword:crypto.randomUUID()}
+  const first=await sendOtp(body)
+  await request('admin/users/'+client.userId+'/phone',cookie,{phone},403)
+  await request('admin/users/'+client.userId+'/phone',admin,{phone:'x'},400)
+  await post('users/'+client.userId+'/phone',{phone:'0911111111'})
+  await request('auth/login','',{...body,...first},401)
+  const state=await (await request('admin',admin)).json()
+  assert.equal(state.users.find(u=>u.userId===client.userId).phone,'+84911111111')
+  assert.ok(state.events.some(e=>e.targetId===client.userId && e.action.includes('OTP') && !e.reason))
+  const other=await newUser()
+  const otherBody={email:other.email,password:other.password,newPassword:crypto.randomUUID()}
+  const answer=await sendOtp(otherBody)
+  await request('auth/login','',{...body,...answer},401)
+  for(let i=0;i<5;i++)await request('auth/login','',{...otherBody,...answer,code:'xxxxx0'},401)
+  await request('auth/login','',{...otherBody,...answer},401)
+  const fail=await newUser('+12025550199')
+  const rejected=await request('auth/login','',{email:fail.email,password:fail.password,newPassword:crypto.randomUUID(),channel:'sms'},502)
+  assert.equal(rejected.headers.has('set-cookie'),false)
+  const blocked=await newUser()
+  const data={email:blocked.email,password:blocked.password,newPassword:crypto.randomUUID()}
+  const issued=await sendOtp(data)
+  await post('users/'+blocked.userId+'/block')
+  await request('auth/login','',{...data,...issued},403)
+  await post('users/'+blocked.userId+'/unblock')
+  await request('auth/login','',{...data,...issued},401)
+})
+
+test('chặn đối soát khi chưa đăng nhập và POST từ nguồn khác',async()=>{
+  const url=api+'/v1/reconciliations/preview'
+  const request=(h:Record<string,string>)=>fetch(url,{method:'POST',headers:h,body:'{}'})
+  assert.equal((await request({...headers(),Cookie:''})).status,401)
+  assert.equal((await request({...headers(),Cookie:cookie+'invalid'})).status,401)
+  assert.equal((await request({...headers(),Origin:'http://127.0.0.1:5197'})).status,403)
+  assert.equal((await request({Cookie:cookie})).status,403)
+})
+
+const basic={id:'001',hours:8,ot:0,amount:120000}
+async function preview(factory:unknown, vendor:unknown, expected=200) {
+  const response=await fetch(api+'/v1/reconciliations/preview',{
+    method:'POST', headers:headers(),
+    body:JSON.stringify({factory,vendor}), signal:AbortSignal.timeout(10000)
+  })
+  const result=await response.json()
+  assert.equal(response.status,expected,JSON.stringify(result))
+  return result
+}
+
+test('health trả đúng tên ứng dụng',async()=>{
+  const response=await fetch(api+'/health',{signal:AbortSignal.timeout(3000)})
+  assert.equal(response.status,200)
+  assert.deepEqual(await response.json(),{service:'VendorCheck',status:'ok'})
+})
+
+test('mẫu 7 mã khớp với tổng tiền và phân loại của trình duyệt',async()=>{
+  const [a,b]=samples.map(sheet=>entries(sheet,suggest(sheet)))
+  const data=await preview(a,b)
+  assert.deepEqual(data,{matched:2,changed:2,missingFactory:1,missingVendor:1,duplicate:1,
+    paired:4,higher:'150000',lower:'180000',net:'-30000'})
+  const stats=summarize(compare(a,b))
+  assert.deepEqual([data.matched,data.changed,data.missingFactory,data.missingVendor,data.duplicate],stats.counts)
+  assert.equal(BigInt(data.net),stats.net)
+})
+
+test('phân biệt hoa thường và số 0 đầu, ưu tiên mã trùng, bỏ qua cột tiền', async()=>{
+  const row=(id:string,ot=0)=>({...basic,id,ot,amount:null})
+  const data=await preview([row(' A '),row('a'),row('001'),row('x'),row('x')],[row('A',1.25),row('1')])
+  assert.deepEqual(data,{matched:0,changed:1,missingFactory:1,missingVendor:2,duplicate:1,
+    paired:0,higher:null,lower:null,net:null})
+})
+
+test('báo 400 với bảng, mã, giờ và tiền sai',async()=>{
+  for(const rows of [null,[],[null],[{}],[{...basic,id:' '}],[{...basic,hours:1.111}],
+    [{...basic,ot:-1}],[{...basic,amount:1.2}],[{...basic,amount:null}],
+    [{...basic,amount:1000000000000}],Array(10001).fill(basic)]) {
+    await preview([basic],rows,400)
+  }
+})
+
+test('10.000 cặp và tổng tiền vượt số nguyên an toàn của JS',async()=>{
+  const factory=Array.from({length:10000},(_,i)=>({...basic,id:String(i),amount:0}))
+  const vendor=factory.map(row=>({...row,amount:999999999999}))
+  vendor[0].amount--
+  const data=await preview(factory,vendor)
+  assert.equal(data.paired,10000)
+  assert.equal(data.net,'9999999999989999')
+})
+
+test('kiểm tra hợp đồng JSON và thông tin lỗi theo nguồn',async()=>{
+  const invalid=await preview([basic],[basic,{...basic,ot:-1}],400)
+  assert.match(invalid.errors.vendor[0],/Dòng dữ liệu 2/)
+  const empty=await preview([], [basic],400)
+  assert.match(empty.detail,/10\.000/)
+  for (const json of ['{"id":"X","hours":"8","ot":0,"amount":0}',
+    '{"id":"X","hours":8,"hours":9,"ot":0,"amount":0}']){
+    const response=await fetch(api+'/v1/reconciliations/preview',{
+      method:'POST',headers:headers(),
+      body:'{"factory":['+json+'],"vendor":['+JSON.stringify(basic)+']}',
+      signal:AbortSignal.timeout(3000)
+    })
+    assert.equal(response.status,400)
+  }
+})

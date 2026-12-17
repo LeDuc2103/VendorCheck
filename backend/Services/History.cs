@@ -1,0 +1,71 @@
+using Microsoft.EntityFrameworkCore;
+using VendorCheck.Api.Data;
+using VendorCheck.Api.Models;
+
+namespace VendorCheck.Api.Services;
+
+public static class History
+{
+    public static async Task<object> Catalog(VendorCheckDbContext db, Guid id, bool admin)
+    {
+        var vendors = await db.Vendors.Where(v => v.TenantId == id && (admin || !v.IsArchived))
+            .OrderBy(v => v.Name).Select(v => new { v.VendorId, v.Code, v.Name, v.IsArchived }).ToListAsync();
+        var contracts = await db.VendorContracts.AsNoTracking().Where(c => c.TenantId == id)
+            .OrderBy(c => c.IsArchived).ThenByDescending(c => c.StartMonth).ThenBy(c => c.Code).ToArrayAsync();
+        var runs = await (from r in db.ReconciliationRuns
+            join v in db.Vendors on new { r.TenantId, r.VendorId } equals new { v.TenantId, v.VendorId }
+            where r.TenantId == id orderby r.CreatedAt descending
+            select new { r.RunId, r.ContractId, r.VendorId, vendor = v.Name, v.Code, r.Month, r.Version, r.CreatedAt,
+                r.Matched, r.Changed, r.MissingFactory, r.MissingVendor, r.Duplicate, r.Paired,
+                state = db.ApprovalEvents.Where(e => e.TenantId == r.TenantId && e.RunId == r.RunId)
+                    .OrderByDescending(e => e.Step).Select(e => e.State).FirstOrDefault() ?? "Legacy",
+                net = (r.Higher - r.Lower).ToString() }).ToArrayAsync();
+        return new { vendors, runs, contracts };
+    }
+
+    public static Task<ReconciliationRow[]> Rows(VendorCheckDbContext db, Guid id, Guid runId) =>
+        db.ReconciliationRows.AsNoTracking().Where(r => r.TenantId == id && r.RunId == runId)
+            .OrderBy(r => r.Source).ThenBy(r => r.RowNumber).ToArrayAsync();
+
+    public static async Task<object?> Detail(VendorCheckDbContext db, Guid id, Guid runId, bool includeContract)
+    {
+        var rows = await Rows(db, id, runId);
+        if (rows.Length == 0) return null;
+        if (!includeContract) return rows;
+        var contract = await (from r in db.ReconciliationRuns
+            join c in db.VendorContracts on new { r.TenantId, r.VendorId, r.ContractId }
+                equals new { c.TenantId, c.VendorId, ContractId = (Guid?)c.ContractId }
+            where r.TenantId == id && r.RunId == runId select c).SingleOrDefaultAsync();
+        return new { rows, events = await Approvals.Timeline(db, id, runId),
+            review = contract == null ? null : ContractPricing.Calculate(contract, rows) };
+    }
+
+    // Only compare older -> newer within one tenant, vendor and period, even for archived vendors.
+    public static async Task<bool> IsPair(VendorCheckDbContext db, Guid tenantId, Guid before, Guid after)
+    {
+        if (before == after) return false;
+        var runs = await db.ReconciliationRuns
+            .Where(r => r.TenantId == tenantId && (r.RunId == before || r.RunId == after))
+            .OrderBy(r => r.Version)
+            .Select(r => new { r.RunId, r.VendorId, r.Month, r.Version }).ToArrayAsync();
+        return runs.Length == 2 && runs[0].RunId == before && runs[0].Version < runs[1].Version &&
+            runs[0].VendorId == runs[1].VendorId && runs[0].Month == runs[1].Month;
+    }
+
+    public static async Task<object?> Comparison(VendorCheckDbContext db, Guid tenantId, Guid before, Guid after)
+    {
+        if (!await IsPair(db, tenantId, before, after)) return null;
+        var older = await Rows(db, tenantId, before);
+        var newer = await Rows(db, tenantId, after);
+        return older.Length == 0 || newer.Length == 0 ? null : new { before = older, after = newer };
+    }
+
+    public static IEnumerable<ReconciliationRow> ConvertRows(WorkRow[] rows, string source, ReconciliationRun run) =>
+        rows.Select((r, i) => new ReconciliationRow
+        {
+            TenantId = run.TenantId, RunId = run.RunId, Source = source, RowNumber = r.Row ?? i + 2,
+            WorkerCode = r.Id.Trim(), Hours = r.Hours, Ot = r.Ot, Amount = r.Amount,
+            Holiday = r.Holiday, Night = r.Night, RegularRate = r.RegularRate, OtRate = r.OtRate,
+            HolidayRate = r.HolidayRate, NightRate = r.NightRate
+        });
+}

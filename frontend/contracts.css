@@ -1,0 +1,62 @@
+.contracts,.rate-review{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.contracts,.rate-grid,.contracts label,.contracts form,.admin .contracts form{display:grid;gap:16px;min-width:0}
+.contracts{margin:20px 0;grid-template-columns:minmax(0,1fr)}
+.contracts article,.admin .contracts article{margin:0;min-width:0}
+.contracts label,.admin .contracts label{gap:5px;font-weight:600;min-width:0}
+.contracts>.line{align-items:end;gap:20px}
+.contracts>.line label{flex:1;max-width:450px}
+.contracts>.line p{flex:1}
+.contracts h2 svg,.rate-review h2 svg,.rate-note svg{color:#007863;flex-shrink:0;width:20px;height:20px}
+.contracts form,.admin .contracts form{grid-template-columns:1.4fr 1fr 1fr;margin-top:18px}
+.contracts form>.rate-grid,.contracts form>p,.contracts form>.buttons{grid-column:1/-1}
+.contracts form>.buttons{justify-content:flex-end}
+.contracts input,.contracts select,.review-filters input,.review-filters select{min-width:0;width:100%;padding:8px 10px;height:42px;margin:0;border:1px solid #c9d7df;border-radius:8px;background:white;font-weight:400}
+.contracts input:focus,.contracts select:focus,.review-filters input:focus,.review-filters select:focus{outline:2px solid #107867;outline-offset:1px}
+.rate-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.rate-record,.rate-title,.review-filters,.rate-review .buttons,.rate-review .line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rate-record{border-top:1px solid #e1e9ee;padding-top:16px;margin-top:16px;justify-content:space-between}
+.rate-record p,.rate-note p{margin-top:5px}
+.rate-tag{color:#4e6475;background:#eef3f6}
+.rate-note{padding:14px 18px;background:#e4f6ef;color:#065b4a;border-radius:10px;margin:16px 0}
+.contracts .rate-note{margin:0}
+.rate-note p,.contracts form>p,.rate-review>p{font-size:13px}
+.rate-note.missing-price{display:flex;gap:10px;align-items:center;background:#fff3de;color:#753c10}
+.missing-price svg{color:#a1500e}
+.rate-review{margin-top:18px;min-width:0}
+.rate-review>.line+p{margin:8px 0 16px}
+.rate-review .rate-grid{gap:10px;margin:14px 0}
+.rate-review .rate-grid>div{background:#f2f6f9;border-radius:9px;padding:13px 15px}
+.rate-review .rate-grid>div:first-child{background:#e2f6ef;color:#006750}
+.rate-review .rate-grid>div:nth-child(3){background:#fff4e6;color:#91470c}
+.rate-review .rate-grid strong{display:block;font-size:clamp(18px,1.7vw,24px);margin-top:4px}
+.rate-review .review-filters{margin:18px 0 12px}
+.rate-review .review-filters>*{width:min(235px,100%);max-width:100%}
+.rate-review .buttons{justify-content:end;margin-top:14px}
+.rate-review summary{cursor:pointer;font-weight:600;color:#007562}
+.rate-review summary.rate-warn{color:#9a450d}
+.rate-review td:nth-child(2){min-width:225px;max-width:410px;white-space:normal}
+.rate-review td:first-child{max-width:170px;white-space:normal}
+.rate-review details div{line-height:1.65}
+.source-pricing td:nth-child(6){white-space:normal;min-width:185px;max-width:365px;text-align:left}
+.source-pricing th:nth-child(6){text-align:left}
+.source-pricing td:nth-child(3){white-space:normal;overflow-wrap:anywhere;min-width:105px;max-width:190px}
+.bar{min-height:68px;height:auto;padding-block:10px}
+.bar nav{gap:4px}
+@media(max-width:950px){
+ .rate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .contracts>.line{flex-direction:column;align-items:stretch}
+}
+@media(max-width:760px){
+ .contracts form,.admin .contracts form{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .contracts form>label:first-child{grid-column:1/-1}
+ .contracts form>.buttons,.contracts .rate-record .buttons{flex-wrap:wrap}
+ .contracts label,.rate-review .rate-grid span{font-size:13px}
+ .rate-review .rate-grid>div{padding:10px}
+ .rate-review .review-filters>*{width:100%}
+ .rate-review table,.rate-review tbody{display:block;white-space:normal}
+ .rate-review thead{width:1px;height:1px;overflow:hidden;position:absolute;clip-path:inset(50%)}
+ .rate-review tr{display:grid;grid-template-columns:minmax(0,1fr);border-top:1px solid #d7e3e9;padding:10px 0;gap:8px}
+ .rate-review td,.rate-review td:first-child,.rate-review td:nth-child(2){border:0;min-width:0;max-width:none;padding:0;width:100%}
+ .rate-review td[data-label]{display:flex;justify-content:space-between;gap:8px}
+ .rate-review td[data-label]:before{content:attr(data-label);color:#536f80;text-align:left}
+}
