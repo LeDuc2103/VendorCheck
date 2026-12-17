@@ -421,6 +421,150 @@ test('phê duyệt tách người lập và người xác nhận khỏi người
   assert.ok(actions.some((e:any)=>e.targetId===next.runId&&e.reason==='Tra chứng từ'))
 })
 
+test('quản lý công nợ nhà thầu, hạn thanh toán, quá hạn, thanh toán từng phần và nhật ký admin',async()=>{
+  const id=(await post('companies',{name:'Payables Co',plan:'Pro',accessUntil:'2099-12-31'})).tenantId
+  const path='companies/'+id
+  async function member(workRole:string){
+    const u=await post(path+'/users',{phone,email:crypto.randomUUID()+'@example.invalid',workRole})
+    const pass=crypto.randomUUID()
+    const session=await login(u.email,u.password,pass)
+    return {...u,pass,session}
+  }
+  const owner=await member('Owner'),maker=await member('Reconciler')
+  const manager=await member('Manager'),book=await member('Accountant')
+  const {vendorId}=await post(path+'/vendors',{code:'PAY1',name:'Nhà thầu Công Nợ'})
+  const saveRun=async(month:string,amount:string,dueDate?:string)=>{
+    const rows={factory:[{...basic,amount:240000}],vendor:[{...basic,amount:240000}]}
+    const r=await (await request('reconciliations?vendorId='+vendorId+'&month='+month,maker.session,rows)).json()
+    const route='reconciliations/'+r.runId+'/approval'
+    await request(route,maker.session,{action:'confirm',from:'Pending',amount,note:'Chốt công nợ thử nghiệm'})
+    await request(route,manager.session,{action:'approve',from:'Confirmed',dueDate})
+    return r.runId as string
+  }
+
+  await request('payables','',undefined,401)
+  await request('payables',admin,undefined,403)
+  await request('admin/'+path+'/payables',owner.session,undefined,403)
+  assert.deepEqual((await (await request('payables',owner.session)).json()).items,[])
+
+  // Reject dueDate on non-approve action or invalid year.
+  const draft=await (await request('reconciliations?vendorId='+vendorId+'&month=2026-04-01',maker.session,
+    {factory:[basic],vendor:[basic]})).json()
+  await request('reconciliations/'+draft.runId+'/approval',maker.session,
+    {action:'confirm',from:'Pending',amount:'120000',note:'Chốt thử',dueDate:'2026-05-01'},400)
+  await request('reconciliations/'+draft.runId+'/approval',maker.session,
+    {action:'confirm',from:'Pending',amount:'120000',note:'Chốt thử'})
+  await request('reconciliations/'+draft.runId+'/approval',manager.session,
+    {action:'approve',from:'Confirmed',dueDate:'1999-12-31'},400)
+
+  // Period 1: overdue payable paid in 3 tranches with race-condition check.
+  const run1=await saveRun('2026-05-01','240000','2026-05-20')
+  // Period 2: large BigInt payable (> MAX_SAFE_INTEGER), no due date initially, then updated.
+  const run2=await saveRun('2026-06-01','9007199254740993')
+
+  // Cross-tenant isolation.
+  await request('payables/'+run1,cookie,undefined,404)
+  await request('payables/'+run1+'/due-date',cookie,{dueDate:'2026-06-30'},404)
+  await request('payables/'+run1+'/payments',cookie,{amount:'100',reference:'X',expectedSequence:0},404)
+
+  // Due-date permissions and validation.
+  await request('payables/'+run2+'/due-date',maker.session,{dueDate:'2027-02-15'},403)
+  await request('payables/'+run2+'/due-date',manager.session,{dueDate:'1990-01-01'},400)
+  await request('payables/'+run2+'/due-date',manager.session,{dueDate:'2027-02-15',extra:1},400)
+  await request('payables/'+run2+'/due-date',manager.session,{dueDate:'2027-02-15',note:'Gia hạn theo phụ lục'})
+
+  // Payment permissions and validation.
+  await request('payables/'+run1+'/payments',maker.session,{amount:'100000',reference:'UNC-1',expectedSequence:0},403)
+  await request('payables/'+run1+'/payments',manager.session,{amount:'100000',reference:'UNC-1',expectedSequence:0},403)
+  await request('payables/'+run1+'/payments',book.session,{amount:'0',reference:'UNC-1',expectedSequence:0},400)
+  await request('payables/'+run1+'/payments',book.session,{amount:'240001',reference:'UNC-1',expectedSequence:0},400)
+  await request('payables/'+run1+'/payments',book.session,{amount:'100000',reference:'  ',expectedSequence:0},400)
+  await request('payables/'+run1+'/payments',book.session,{amount:'100000',reference:'UNC-1'},400)
+
+  // Tranche 1 (partial).
+  const t1=await (await request('payables/'+run1+'/payments',book.session,
+    {amount:'100000',paidDate:'2026-05-15',reference:'UNC-001',note:'Đợt 1',expectedSequence:0})).json()
+  assert.deepEqual([t1.sequence,t1.paidAmount,t1.remainingAmount,t1.status,t1.state],[1,'100000','140000','Partial','Approved'])
+
+  // Simultaneous partial payment race with same expectedSequence=1 must accept only one.
+  const race=await Promise.all([1,2].map(i=>fetch(api+'/v1/payables/'+run1+'/payments',{
+    method:'POST',headers:{...headers(),Cookie:book.session},
+    body:JSON.stringify({amount:'70000',paidDate:'2026-05-18',reference:'UNC-RACE-'+i,expectedSequence:1})
+  })))
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409])
+  const afterRace=await (await request('payables/'+run1,owner.session)).json()
+  assert.equal(afterRace.payments.length,2)
+  assert.equal(afterRace.item.paidAmount,'170000')
+  assert.equal(afterRace.item.remainingAmount,'70000')
+  assert.equal(afterRace.item.status,'Partial')
+
+  // Final tranche settles run1 and transitions ApprovalEvents to Paid.
+  const t3=await (await request('payables/'+run1+'/payments',owner.session,
+    {amount:'70000',paidDate:'2026-05-22',reference:'UNC-FINAL',note:'Tất toán',expectedSequence:2})).json()
+  assert.deepEqual([t3.sequence,t3.paidAmount,t3.remainingAmount,t3.status,t3.state],[3,'240000','0','Paid','Paid'])
+
+  // Settled payable rejects further due-date changes or payments.
+  await request('payables/'+run1+'/due-date',owner.session,{dueDate:'2027-01-01'},409)
+  await request('payables/'+run1+'/payments',book.session,{amount:'1',reference:'EXTRA',expectedSequence:3},409)
+  await request('reconciliations/'+run1+'/approval',book.session,{action:'pay',from:'Approved',reference:'DUP'},409)
+  const approvalInfo=await (await request('reconciliations/'+run1+'/approval',owner.session)).json()
+  assert.equal(approvalInfo.events.at(-1).state,'Paid')
+  assert.equal(approvalInfo.payments.length,3)
+
+  // Period 2: partial payment via Payables API + settle remaining via ApprovalsController pay.
+  await request('payables/'+run2+'/payments',book.session,
+    {amount:'4000000000000000',paidDate:'2026-06-10',reference:'BIG-1',expectedSequence:0})
+  await request('reconciliations/'+run2+'/approval',book.session,{action:'pay',from:'Approved',reference:'BIG-2'})
+  const bigDetail=await (await request('payables/'+run2,owner.session)).json()
+  assert.equal(bigDetail.item.status,'Paid')
+  assert.equal(bigDetail.item.paidAmount,'9007199254740993')
+  assert.equal(bigDetail.item.remainingAmount,'0')
+  assert.deepEqual(bigDetail.payments.map((p:any)=>[p.sequence,p.amount,p.reference]),[
+    [1,'4000000000000000','BIG-1'],
+    [2,'5007199254740993','BIG-2']
+  ])
+
+  // Export ledger for customer.
+  const ledger=await (await request('payables?includePayments=true',maker.session)).json()
+  assert.equal(ledger.items.length,2)
+  assert.equal(ledger.payments.length,5)
+
+  // Admin summary privacy + audited detail/export (even when company is blocked).
+  await post(path+'/access',{blocked:true})
+  await request('payables',owner.session,undefined,401)
+  const adminSummary=await (await request('admin/'+path+'/payables',admin)).json()
+  assert.equal(adminSummary.items.length,2)
+  const summaryText=JSON.stringify(adminSummary)
+  assert.ok(!summaryText.includes('UNC-001'))
+  assert.ok(!summaryText.includes('BIG-1'))
+  assert.ok(!summaryText.includes('Gia hạn theo phụ lục'))
+
+  await request('admin/'+path+'/payables/'+run1,admin,{reason:'ngắn'},400)
+  const adminDetail=await (await request('admin/'+path+'/payables/'+run1,admin,{reason:'Đối chiếu chứng từ công nợ'})).json()
+  assert.equal(adminDetail.payments.length,3)
+  assert.equal(adminDetail.payments[0].reference,'UNC-001')
+
+  await request('admin/'+path+'/payables/export',admin,{reason:' '},400)
+  const adminExport=await (await request('admin/'+path+'/payables/export',admin,{reason:'Xuất kiểm tra hỗ trợ khách'})).json()
+  assert.equal(adminExport.items.length,2)
+  assert.equal(adminExport.payments.length,5)
+
+  const adminEvents=(await (await request('admin',admin)).json()).events
+  assert.ok(adminEvents.some((e:any)=>e.targetId===run1&&e.action==='Xem chi tiết công nợ'))
+  assert.ok(adminEvents.some((e:any)=>e.tenantId===id&&e.action==='Yêu cầu xuất báo cáo công nợ'))
+
+  // Verify retention purge cascades cleanly through VendorPayables and VendorPayments.
+  await post(path+'/access',{accessUntil:'2020-01-01'})
+  const dash=await (await request('admin',admin)).json()
+  const comp=dash.companies.find((c:any)=>c.tenantId===id)
+  execFileSync('psql',['-X','-w','-h','127.0.0.1','-p','55432','-U','vendorcheck_owner','-d',process.env.VC_TEST_DATABASE!,'-v','ON_ERROR_STOP=1'],
+    {input:`BEGIN; SET LOCAL vendorcheck.tenant_id='${id}'; UPDATE "Tenants" SET "PurgeAfter"='2020-04-01' WHERE "TenantId"='${id}'; COMMIT;`})
+  const sent=await (await request('admin/'+path+'/purge-otp',admin,{confirmation:'Payables Co',channel:'email',revision:comp.revision},202)).json()
+  const msg=delivery.messages.at(-1)!
+  await request('admin/'+path+'/purge',admin,{confirmation:'Payables Co',revision:comp.revision,challengeId:sent.challengeId,code:msg.code})
+  await request('admin/'+path+'/payables',admin,undefined,404)
+})
+
 test('Trial hai người, gợi ý theo hợp đồng, thiếu căn cứ và tranh chấp khi nộp lại',async()=>{
   const id=(await post('companies',{name:'Two owners',accessUntil:'2099-12-31'})).tenantId
   const path='companies/'+id

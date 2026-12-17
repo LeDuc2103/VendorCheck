@@ -213,6 +213,42 @@ public sealed class AdminController(VendorCheckDbContext db, OtpService otp) : C
         return Ok(await Costs.Read(db, id, through, ct));
     }
 
+    [HttpGet("companies/{id:guid}/payables")]
+    public async Task<IActionResult> CompanyPayables(Guid id, CancellationToken ct)
+    {
+        await using var tx = await db.BeginAdmin(Actor);
+        if (await Customer(id) == null) return NotFound();
+        await db.SetTenant(id);
+        return Ok(new { today = AccessScope.Today, items = await Payables.List(db, id, includeNotes: false, ct) });
+    }
+
+    [HttpPost("companies/{id:guid}/payables/{runId:guid}")]
+    public async Task<IActionResult> PayableDetail(Guid id, Guid runId, ReasonInput input)
+    {
+        if (input.Invalid()) return BadRequest();
+        await using var tx = await db.BeginAdmin(Actor);
+        if (await Customer(id) == null) return NotFound();
+        await db.SetTenant(id);
+        var item = await Payables.Single(db, id, runId, includeNotes: true);
+        if (item == null) return NotFound();
+        var payments = await Payables.Payments(db, id, runId);
+        Log(id, runId, "Xem chi tiết công nợ", input.Reason.Trim());
+        return await Save(new { today = AccessScope.Today, item, payments });
+    }
+
+    [HttpPost("companies/{id:guid}/payables/export")]
+    public async Task<IActionResult> ExportPayables(Guid id, ReasonInput input)
+    {
+        if (input.Invalid()) return BadRequest();
+        await using var tx = await db.BeginAdmin(Actor);
+        if (await Customer(id) == null) return NotFound();
+        await db.SetTenant(id);
+        var items = await Payables.List(db, id, includeNotes: true);
+        var payments = await Payables.Payments(db, id);
+        Log(id, id, "Yêu cầu xuất báo cáo công nợ", input.Reason.Trim());
+        return await Save(new { today = AccessScope.Today, items, payments });
+    }
+
     [HttpPost("companies/{id:guid}/vendors")]
     public async Task<IActionResult> Vendor(Guid id, VendorInput input)
     {

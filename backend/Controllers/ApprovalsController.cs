@@ -19,7 +19,7 @@ public sealed class ApprovalsController(VendorCheckDbContext db) : ControllerBas
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public record Decision([Required] string Action, [Required] string From,
         [MaxLength(22)] string? Amount = null, [MaxLength(300)] string? Note = null,
-        [MaxLength(80)] string? Reference = null);
+        [MaxLength(80)] string? Reference = null, DateOnly? DueDate = null);
 
     [HttpGet]
     public async Task<IActionResult> Get(Guid id)
@@ -32,7 +32,9 @@ public sealed class ApprovalsController(VendorCheckDbContext db) : ControllerBas
         var latest = id == await Approvals.Latest(db, tenant, run.VendorId, run.Month);
         var events = await Approvals.Timeline(db, tenant, id);
         var basis = await Approvals.Basis(db, run);
-        return Ok(new { latest, events, basis });
+        var payable = await Payables.Single(db, tenant, id, includeNotes: true);
+        var payments = payable == null ? [] : await Payables.Payments(db, tenant, id);
+        return Ok(new { latest, events, basis, payable, payments, today = AccessScope.Today });
     }
 
     [HttpPost]
@@ -41,10 +43,13 @@ public sealed class ApprovalsController(VendorCheckDbContext db) : ControllerBas
         var actor = Actor;
         var tenant = actor.TenantId;
         var note = input.Note?.Trim();
+        if (string.IsNullOrEmpty(note)) note = null;
         var reference = input.Reference?.Trim();
         if (input.Note?.Any(char.IsControl) == true || input.Reference?.Any(char.IsControl) == true ||
             input.Amount != null && input.Action != "confirm" ||
-            input.Reference != null && input.Action != "pay") return BadRequest();
+            input.Reference != null && input.Action != "pay" ||
+            input.DueDate != null && (input.Action != "approve" || !Payables.ValidDate(input.DueDate.Value)))
+            return BadRequest();
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.SetTenant(tenant);
         var run = await db.ReconciliationRuns.FindAsync(tenant, id);
@@ -82,13 +87,23 @@ public sealed class ApprovalsController(VendorCheckDbContext db) : ControllerBas
             case "approve":
                 if (!WorkRoles.CanApprove(actor.WorkRole) || events.Any(e =>
                     (e.State is "Pending" or "Confirmed") && e.ActorId == actor.UserId)) return Forbid();
-                if (last.State != "Confirmed") return Conflict();
+                if (last.State != "Confirmed" || last.Amount is not decimal approvedAmount) return Conflict();
+                db.Add(Payables.CreateOnApprove(tenant, id, approvedAmount, input.DueDate, actor, DateTimeOffset.UtcNow));
                 next = "Approved";
                 break;
             case "pay":
                 if (!WorkRoles.CanPay(actor.WorkRole)) return Forbid();
                 if (last.State != "Approved") return Conflict();
                 if (string.IsNullOrEmpty(reference)) return BadRequest();
+                var payable = await db.VendorPayables.FindAsync(tenant, id);
+                if (payable == null || payable.PaidAt != null || payable.PaidAmount >= payable.TotalAmount)
+                    return Conflict();
+                var remaining = payable.TotalAmount - payable.PaidAmount;
+                var nextSeq = await Payables.LastSequence(db, tenant, id) + 1;
+                db.Add(Payables.Entry(actor, id, nextSeq, remaining, AccessScope.Today, reference, note));
+                payable.PaidAmount = payable.TotalAmount;
+                payable.PaidAt = DateTimeOffset.UtcNow;
+                amount = payable.TotalAmount;
                 next = "Paid";
                 break;
             default:

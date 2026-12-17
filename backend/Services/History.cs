@@ -14,11 +14,16 @@ public static class History
             .OrderBy(c => c.IsArchived).ThenByDescending(c => c.StartMonth).ThenBy(c => c.Code).ToArrayAsync();
         var runs = await (from r in db.ReconciliationRuns
             join v in db.Vendors on new { r.TenantId, r.VendorId } equals new { v.TenantId, v.VendorId }
+            join p in db.VendorPayables on new { r.TenantId, r.RunId } equals new { p.TenantId, p.RunId } into payableGroup
+            from p in payableGroup.DefaultIfEmpty()
             where r.TenantId == id orderby r.CreatedAt descending
             select new { r.RunId, r.ContractId, r.VendorId, vendor = v.Name, v.Code, r.Month, r.Version, r.CreatedAt,
                 r.Matched, r.Changed, r.MissingFactory, r.MissingVendor, r.Duplicate, r.Paired,
                 state = db.ApprovalEvents.Where(e => e.TenantId == r.TenantId && e.RunId == r.RunId)
                     .OrderByDescending(e => e.Step).Select(e => e.State).FirstOrDefault() ?? "Legacy",
+                payableTotal = p == null ? null : p.TotalAmount.ToString(),
+                payablePaid = p == null ? null : p.PaidAmount.ToString(),
+                dueDate = p == null ? (DateOnly?)null : p.DueDate,
                 net = (r.Higher - r.Lower).ToString() }).ToArrayAsync();
         return new { vendors, runs, contracts };
     }
@@ -36,7 +41,10 @@ public static class History
             join c in db.VendorContracts on new { r.TenantId, r.VendorId, r.ContractId }
                 equals new { c.TenantId, c.VendorId, ContractId = (Guid?)c.ContractId }
             where r.TenantId == id && r.RunId == runId select c).SingleOrDefaultAsync();
+        var payable = await Payables.Single(db, id, runId, includeNotes: true);
+        var payments = payable == null ? [] : await Payables.Payments(db, id, runId);
         return new { rows, events = await Approvals.Timeline(db, id, runId),
+            payable, payments,
             review = contract == null ? null : ContractPricing.Calculate(contract, rows) };
     }
 

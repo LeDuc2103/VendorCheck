@@ -1,7 +1,9 @@
 import {changeNames,sources,type VersionDiff} from './versions.ts'
 import ExcelJS from 'exceljs'
 import type {Review} from './api.ts'
-import {rateLabel,reviewedRows} from './pricing.ts'
+import {roleNames} from './approval.ts'
+import {analyzePayables,dueLabel,formatDate,payableStatusNames,type PayableItem,type PaymentTranche} from './payables.ts'
+import {monthLabel,rateLabel,reviewedRows} from './pricing.ts'
 import { summarize, statuses, extraFields,extraValues,type Result, type Sheet } from './check.ts'
 
 export async function read(name:string,bytes:ArrayBuffer):Promise<Sheet>{
@@ -152,6 +154,108 @@ export function versionReport(diff:VersionDiff){
     }
   }
   source.getColumn(7).numFmt=integer
+  return book
+}
+
+export function payableReport(
+  items:PayableItem[],
+  payments:PaymentTranche[],
+  today:string,
+  company='',
+  scopeLabel='Tất cả kỳ công nợ'
+){
+  const {views,totals,byVendor}=analyzePayables(items,today)
+  const itemByRun=new Map(items.map(i=>[i.runId,i]))
+  const relevantPayments=payments
+    .filter(p=>itemByRun.has(p.runId))
+    .sort((a,b)=>{
+      if(a.paidDate!==b.paidDate) return b.paidDate.localeCompare(a.paidDate)
+      return b.sequence-a.sequence
+    })
+  const integer='#,##0;[Red]-#,##0;0'
+  const book=new ExcelJS.Workbook()
+
+  const overview=addSheet(book,'Tổng quan công nợ',['Chỉ tiêu','Giá trị'],[
+    ['Doanh nghiệp',company||'—'],
+    ['Phạm vi báo cáo',scopeLabel],
+    ['Ngày đối chiếu (giờ VN)',formatDate(today)],
+    ['Tổng số kỳ công nợ',totals.count],
+    ['Số kỳ còn phải trả',totals.openCount],
+    ['Số kỳ quá hạn',totals.overdueCount],
+    ['Số kỳ sắp đến hạn (≤ 7 ngày)',totals.dueSoonCount],
+    ['Số kỳ thanh toán một phần',totals.partialCount],
+    ['Số kỳ chưa đặt hạn',totals.noDueDateCount],
+    ['Số kỳ đã tất toán',totals.settledCount],
+    ['Tổng tiền phải trả (đ)',exact(totals.totalPayable)],
+    ['Đã thanh toán (đ)',exact(totals.totalPaid)],
+    ['Còn phải trả (đ)',exact(totals.totalRemaining)],
+    ['Công nợ quá hạn (đ)',exact(totals.totalOverdue)],
+    ['Sắp đến hạn ≤ 7 ngày (đ)',exact(totals.totalDueSoon)],
+    ['Quy tắc tính','Chỉ tính các kỳ đã duyệt và khóa kỳ. Quá hạn khi còn số dư và hạn thanh toán nhỏ hơn ngày đối chiếu theo giờ Việt Nam.'],
+    ['Thanh toán từng phần','Tổng đã thanh toán bằng tổng các đợt thanh toán đã ghi nhận. Số vượt 15 chữ số được lưu dạng văn bản để giữ chính xác.']
+  ])
+  overview.autoFilter=undefined
+  overview.getColumn(1).width=32
+  overview.getColumn(2).width=54
+  for(const row of [12,13,14,15,16]) overview.getCell(row,2).numFmt=integer
+  for(const row of [17,18]){
+    overview.getCell(row,2).alignment={wrapText:true,vertical:'middle'}
+    overview.getRow(row).height=36
+  }
+
+  const vendorSheet=addSheet(book,'Tổng hợp nhà thầu',[
+    'Mã nhà thầu','Tên nhà thầu','Trạng thái','Số kỳ công nợ','Kỳ chưa tất toán','Kỳ quá hạn',
+    'Tổng phải trả (đ)','Đã thanh toán (đ)','Còn phải trả (đ)','Công nợ quá hạn (đ)','Hạn gần nhất chưa trả'
+  ],byVendor.map(v=>[
+    v.code,v.vendor,v.vendorArchived?'Đã ngừng':'Đang hoạt động',v.periodCount,v.openCount,v.overdueCount,
+    exact(v.totalAmount),exact(v.paidAmount),exact(v.remainingAmount),exact(v.overdueAmount),
+    v.nearestDueDate?formatDate(v.nearestDueDate):'—'
+  ]))
+  if(byVendor.length){
+    const totalRow=vendorSheet.addRow([
+      'TỔNG CỘNG','', '',totals.count,totals.openCount,totals.overdueCount,
+      exact(totals.totalPayable),exact(totals.totalPaid),exact(totals.totalRemaining),exact(totals.totalOverdue),''
+    ])
+    totalRow.font={bold:true}
+    totalRow.eachCell(cell=>{cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8F5F2'}}})
+  }
+  vendorSheet.getColumn(2).width=32
+  for(const col of [7,8,9,10]) vendorSheet.getColumn(col).numFmt=integer
+
+  const detailSheet=addSheet(book,'Chi tiết công nợ',[
+    'Mã nhà thầu','Tên nhà thầu','Kỳ đối soát','Phiên bản','Ngày duyệt','Hạn thanh toán',
+    'Trạng thái trả','Tình trạng hạn','Số ngày quá hạn','Tổng phải trả (đ)','Đã thanh toán (đ)',
+    'Còn phải trả (đ)','Số đợt trả','Ngày trả gần nhất','Ghi chú hạn thanh toán'
+  ],views.map(v=>[
+    v.item.code,v.item.vendor,monthLabel(v.item.month),'#'+v.item.version,
+    new Date(v.item.approvedAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),
+    formatDate(v.item.dueDate),payableStatusNames[v.item.status],dueLabel(v),
+    v.daysOverdue||null,exact(v.total),exact(v.paid),exact(v.remaining),
+    v.item.paymentCount,formatDate(v.item.lastPaidDate),v.item.dueDateNote??''
+  ]))
+  detailSheet.getColumn(2).width=30
+  detailSheet.getColumn(8).width=28
+  detailSheet.getColumn(15).width=36
+  for(const col of [10,11,12]) detailSheet.getColumn(col).numFmt=integer
+
+  const historySheet=addSheet(book,'Lịch sử thanh toán',[
+    'Mã nhà thầu','Tên nhà thầu','Kỳ đối soát','Phiên bản','Đợt','Ngày thanh toán',
+    'Số tiền thanh toán (đ)','Mã chứng từ','Ghi chú','Người ghi nhận','Vai trò','Thời điểm ghi nhận'
+  ],relevantPayments.map(p=>{
+    const item=itemByRun.get(p.runId)!
+    return [
+      item.code,item.vendor,monthLabel(item.month),'#'+item.version,p.sequence,formatDate(p.paidDate),
+      exact(BigInt(p.amount)),p.reference,p.note??'',p.actorEmail,roleNames[p.workRole]??p.workRole,
+      new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})
+    ]
+  }))
+  historySheet.getColumn(2).width=30
+  historySheet.getColumn(7).numFmt=integer
+  historySheet.getColumn(8).width=24
+  historySheet.getColumn(9).width=36
+  historySheet.getColumn(10).width=28
+  historySheet.getColumn(12).width=24
+
   return book
 }
 

@@ -1,4 +1,5 @@
 import type {ApprovalEntry,ApprovalState} from './approval.ts'
+import type {PayableItem,PaymentTranche} from './payables.ts'
 import {compare, type Entry,type HoursAndRates} from './check.ts'
 
 export type OtpMethod={channel:'email'|'sms',destination:string}
@@ -8,9 +9,10 @@ export type Rates={regularRate:number,otRate:number,holidayRate:number,nightRate
 export type Contract=Rates & {contractId:string,vendorId:string,code:string,startMonth:string,endMonth:string,isArchived:boolean}
 export type ContractLine={id:string,expected:string,delta:string|null,wrongRates:string[],missingRates:string[]}
 export type Review={contract:Contract,expected:string|null,requested:string|null,higher:string|null,lower:string|null,lines:ContractLine[]}
-export type RunDetail={rows:SavedRow[],review:Review|null,events:ApprovalEntry[]}
+export type RunDetail={rows:SavedRow[],review:Review|null,events:ApprovalEntry[],payable?:PayableItem|null,payments?:PaymentTranche[]}
 export type Run={state:ApprovalState,contractId?:string|null,runId:string, createdAt:string, vendorId:string, vendor:string, code:string, month:string, version:number,
-  matched:number, changed:number, duplicate:number, missingFactory:number, missingVendor:number, net:string|null}
+  matched:number, changed:number, duplicate:number, missingFactory:number, missingVendor:number, net:string|null,
+  payableTotal?:string|null, payablePaid?:string|null, dueDate?:string|null}
 export type Catalog={vendors:Vendor[],runs:Run[],contracts?:Contract[]}
 export type SavedRow=HoursAndRates & {workerCode:string,source:string,rowNumber:number,hours:number,ot:number,amount:number|null}
 
@@ -36,7 +38,21 @@ export async function request<T>(path:string,data?:object):Promise<T>{
       409:'Email hoặc mã đã tồn tại, hoặc dữ liệu vừa thay đổi. Hãy tải lại để kiểm tra.'}
     if(path.endsWith('/approval')){
       if(result.status===409) throw Error('Phiên vừa thay đổi hoặc đã bị thay thế. Hãy tải lại để kiểm tra.')
-      if(result.status===400) throw Error('Kiểm tra số tiền, lý do giải trình và mã chứng từ.')
+      if(result.status===400) throw Error('Kiểm tra số tiền, hạn thanh toán, lý do giải trình và mã chứng từ.')
+    }
+    if(path.includes('/payables') || path.startsWith('payables')){
+      if(result.status===409){
+        const conflict=await result.json().catch(()=>null)
+        if(conflict?.code==='already_paid') throw Error('Kỳ công nợ này đã thanh toán đủ.')
+        if(conflict?.code==='stale_sequence') throw Error('Danh sách thanh toán vừa thay đổi. Hãy tải lại trước khi ghi nhận.')
+        throw Error('Công nợ vừa thay đổi. Hãy tải lại để kiểm tra.')
+      }
+      if(result.status===400){
+        const bad=await result.json().catch(()=>null)
+        if(bad?.code==='overpay'&&bad.remaining)
+          throw Error('Số tiền thanh toán vượt quá số dư còn phải trả ('+BigInt(bad.remaining).toLocaleString('vi-VN')+' đ).')
+        throw Error('Kiểm tra lại số tiền, ngày thanh toán, hạn thanh toán hoặc mã chứng từ.')
+      }
     }
     if(result.status===409 && path.startsWith('reconciliations?')){
       const conflict=await result.json().catch(()=>null)

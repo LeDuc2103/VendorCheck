@@ -24,7 +24,9 @@ export function RunList({runs,open,approval,...access}:Access&{runs:Run[],open:(
     {['Nhà thầu','Kỳ','Phiên bản','Phê duyệt','Khớp','Cần kiểm tra','Chênh ròng (đ)','Thao tác'].map(t=><th key={t}>{t}</th>)}
   </tr></thead><tbody>{runs.map(r=><tr key={r.runId}>
     <td>{r.code} · {r.vendor}</td><td>{r.month.slice(0,7)}</td><td>#{r.version}</td>
-    <td>{approval?<button className="link" disabled={disabled} onClick={()=>approval(r.runId)}>{stateNames[r.state]}</button>:stateNames[r.state]}</td><td>{r.matched}</td>
+    <td>{approval?<button className="link" disabled={disabled} onClick={()=>approval(r.runId)}>
+      {r.state==='Approved'&&r.payablePaid&&BigInt(r.payablePaid)>0n?'Thanh toán một phần':stateNames[r.state]}
+    </button>:(r.state==='Approved'&&r.payablePaid&&BigInt(r.payablePaid)>0n?'Thanh toán một phần':stateNames[r.state])}</td><td>{r.matched}</td>
     <td>{r.changed+r.duplicate+r.missingFactory+r.missingVendor}</td>
     <td>{r.net?BigInt(r.net).toLocaleString('vi-VN'):'—'}</td>
     <td><div className="run-actions">

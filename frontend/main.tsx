@@ -11,6 +11,7 @@ import {Approvals} from './Approvals.tsx'
 import {latestRuns,roleNames} from './approval.ts'
 import {CostDashboard,useCostThreshold} from './CostDashboard.tsx'
 import type {RunRef} from './costs.ts'
+import {Payables} from './Payables.tsx'
 import {RunList} from './RunList.tsx'
 import {request,fromHistory,type Catalog,type RunDetail,type Review} from './api.ts'
 import {AuthGate, type Account} from './Auth.tsx'
@@ -30,14 +31,18 @@ function App({account,logout}:{account:Account,logout:()=>void}){
   const [version,setVersion]=useState(0)
   const threshold=useCostThreshold()
   const prepare=account.workRole==='Owner'||account.workRole==='Reconciler'
-  const [section,setSection]=useState<'work'|'history'|'costs'|'contracts'|'approval'>(prepare?'work':'approval')
+  const [section,setSection]=useState<'work'|'history'|'costs'|'contracts'|'approval'|'payables'>(prepare?'work':'approval')
   const [runId,setRunId]=useState('')
   const [approvalId,setApprovalId]=useState('')
+  const [payableId,setPayableId]=useState('')
   const current=React.useMemo(()=>latestRuns(catalog.runs).find(r=>r.vendorId===vendorId&&r.month===period+'-01'),
     [catalog.runs,vendorId,period])
   const locked=current&&['Confirmed','Approved','Paid'].includes(current.state)
   function showApproval(id:string){
     void task(async()=>{await refresh();setApprovalId(id);setSection('approval')})
+  }
+  function showPayable(id=''){
+    void task(async()=>{await refresh();setPayableId(id);setSection('payables')})
   }
   const [fromArchive,setFromArchive]=useState(false)
   async function refresh(){setCatalog(await request<Catalog>('reconciliations'))}
@@ -128,7 +133,9 @@ function App({account,logout}:{account:Account,logout:()=>void}){
           <button key={key} disabled={busy} aria-current={section===key?'page':undefined}
             onClick={()=>void task(async()=>{await refresh();setSection(key)})}>{key==='history'?'Lịch sử':key==='contracts'?'Hợp đồng':'Chi phí'}</button>)}
         <button disabled={busy} aria-current={section==='approval'?'page':undefined}
-          onClick={()=>showApproval(runId)}>Phê duyệt</button></nav>
+          onClick={()=>showApproval(runId)}>Phê duyệt</button>
+        <button disabled={busy} aria-current={section==='payables'?'page':undefined}
+          onClick={()=>showPayable('')}>Công nợ</button></nav>
       <div className="account">
         <span title={account.email}>{account.company}</span>
         <button type="button" onClick={logout} disabled={busy}><LogOut/>Đăng xuất</button>
@@ -139,8 +146,10 @@ function App({account,logout}:{account:Account,logout:()=>void}){
         {account.daysLeft!==null&&account.daysLeft<=7&&<strong>{account.daysLeft===0?'Hết hạn hôm nay':'Còn '+account.daysLeft+' ngày'} · Liên hệ quản trị viên để gia hạn.</strong>}
       </p>}
       {error&&<aside role="alert">{error}</aside>}
-      {section==='approval'?<Approvals key={approvalId} account={account} runs={catalog.runs} initialId={approvalId}
-        task={task} refresh={refresh} disabled={busy} open={loadRun}/>:section==='contracts'?<>
+      {section==='payables'?<Payables account={account} initialRunId={payableId} disabled={busy}
+        task={task} refreshCatalog={refresh} openRun={loadRun} openApproval={showApproval}/>:
+      section==='approval'?<Approvals key={approvalId} account={account} runs={catalog.runs} initialId={approvalId}
+        task={task} refresh={refresh} disabled={busy} open={loadRun} openPayable={showPayable}/>:section==='contracts'?<>
         <h1>Hợp đồng nhà thầu</h1>
         <Contracts catalog={catalog} task={task} refresh={refresh} initialVendor={vendorId} disabled={busy}/>
       </>:section==='costs'?<>

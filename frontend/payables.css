@@ -1,0 +1,100 @@
+.payables,.payable-metrics,.payable-filters,.payable-detail-grid,.payable-form{display:grid;gap:16px;min-width:0}
+.payables{margin-top:20px;grid-template-columns:minmax(0,1fr);font-variant-numeric:tabular-nums}
+.payables article,.admin .payables article{margin:0;min-width:0;padding:19px 21px}
+.payables .line{flex-wrap:wrap;gap:12px}
+.payables .line>div{min-width:0;overflow-wrap:anywhere}
+.payables h2 svg,.payable-banner svg{width:19px;height:19px;color:#007863;flex-shrink:0}
+.payables input,.payables select{min-width:0;width:100%;min-height:42px;padding:8px 11px;margin:0;border:1px solid #cbd8e0;border-radius:8px;background:#fff;font-weight:400}
+.payables input:focus-visible,.payables select:focus-visible,.payables button:focus-visible,.payable-table-wrap:focus-visible{outline:2px solid #007863;outline-offset:2px}
+.payables :is(input,select):user-invalid,.payables [aria-invalid="true"]{border-color:#b83318;background:#fff5f2}
+.payable-notice{background:#dbf6ee;color:#04604f;padding:10px 14px;border-radius:8px;overflow-wrap:anywhere}
+.payable-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:13px 16px;border-radius:10px;background:#ffebe5;color:#8e2711;border:1px solid #f7c5b7}
+.payable-banner svg{color:#b83318}
+.payable-banner strong{color:#8e2711}
+.payable-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.payable-metrics article{display:grid;gap:5px;align-content:start}
+.payable-metrics span{font-weight:600;font-size:13px;color:#4a6173}
+.payable-metrics strong{font-size:clamp(19px,1.8vw,25px);letter-spacing:-.5px;overflow-wrap:anywhere}
+.payable-metrics small{font-weight:500;letter-spacing:0;font-size:12px;color:#586b7d}
+.payable-metrics .metric-paid strong{color:#00755f}
+.payable-metrics .metric-remaining strong{color:#173e61}
+.payable-metrics .metric-overdue{background:#fff3ef;border-color:#f5c5b8}
+.payable-metrics .metric-overdue span,.payable-metrics .metric-overdue strong,.payable-metrics .metric-overdue small{color:#9a2b13}
+.payable-filters{grid-template-columns:minmax(0,1.4fr) minmax(0,1.2fr) minmax(0,1.4fr);align-items:end}
+.payable-filters label,.payable-form label{display:grid;gap:5px;font-weight:600;min-width:0}
+.payable-form label span{font-weight:400;font-size:13px;color:#526677}
+.payable-form .field-error{color:#a82a12;font-size:13px;font-weight:500}
+.payable-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.payable-tabs button{padding:8px 14px;font-size:13px}
+.payable-tabs button[aria-pressed="true"]{background:#007863;color:#fff;border-color:#007863}
+.payable-card{padding:0!important;overflow:hidden}
+.payable-card>.line,.payable-card>p{padding:16px 20px}
+.payable-table-wrap{overflow:auto;max-inline-size:100%;max-block-size:min(540px,70vh);container-type:inline-size}
+.payable-table{border-collapse:separate;border-spacing:0;width:100%;white-space:nowrap}
+.payable-table thead{position:sticky;inset-block-start:0;z-index:2}
+.payable-table th{background:#f4f8fa;color:#465c70;font-size:13px;border-block:1px solid #e2e9ee}
+.payable-table tbody th{position:sticky;inset-inline-start:0;z-index:1;background:#fff;text-align:left;font-weight:600;border-block-end:1px solid #e2e9ee;white-space:normal;min-width:155px;max-width:250px;overflow-wrap:anywhere}
+.payable-table tbody tr[data-selected="true"] th,.payable-table tbody tr[data-selected="true"] td{background:#eef9f6}
+.payable-table tbody tr[data-overdue="true"] th{box-shadow:inset 3px 0 #c93b1d}
+.payable-table td{border-block-end:1px solid #e2e9ee;border-block-start:0}
+.payable-table td.num,.payable-table th.num{text-align:right}
+.payable-table td.left,.payable-table th.left{text-align:left}
+.payable-table .sub{font-size:12px;color:#5f7284;margin-top:3px;font-weight:400}
+.payable-progress{display:flex;align-items:center;gap:8px;min-width:110px}
+.payable-progress progress{width:70px;height:8px;accent-color:#007863}
+.payable-progress span{font-size:12px;color:#465c70}
+.pay-badge{display:inline-flex;align-items:center;gap:5px;font:600 12px/1.3 "Segoe UI",sans-serif;padding:4px 9px;border-radius:12px;white-space:nowrap}
+.pay-badge.overdue{background:#ffebe5;color:#992814}
+.pay-badge.dueSoon{background:#fff3da;color:#8a4b00}
+.pay-badge.onTrack{background:#e8f2ff;color:#1f518a}
+.pay-badge.noDueDate{background:#eef3f6;color:#4d6375}
+.pay-badge.settled,.pay-badge.Paid{background:#def7ed;color:#006b52}
+.pay-badge.Partial{background:#e8f2ff;color:#1f518a}
+.pay-badge.Unpaid{background:#f2f5f8;color:#4c6173}
+.payable-detail{border-color:#b8ddd4}
+.payable-detail-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0;padding:14px;background:#f4f7fa;border-radius:10px}
+.payable-detail-grid>div span{display:block;font-size:12px;color:#526677}
+.payable-detail-grid>div strong{display:block;font-size:18px;margin-top:3px;overflow-wrap:anywhere}
+.payable-detail-grid>div:nth-child(2) strong{color:#00755f}
+.payable-detail-grid>div:nth-child(3) strong{color:#173e61}
+.payable-detail-grid>div.is-overdue strong{color:#9a2b13}
+.payable-forms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:18px 0}
+.payable-form{align-content:start;background:#f8fbfc;border:1px solid #dfe7ec;border-radius:10px;padding:16px}
+.payable-form fieldset{border:0;padding:0;margin:0;display:grid;gap:12px;min-width:0}
+.payable-form legend{font-weight:700;font-size:15px;color:#172e40;padding:0;margin-bottom:4px}
+.payable-quick{display:flex;flex-wrap:wrap;gap:6px}
+.payable-quick button{padding:5px 10px;font-size:12px}
+.payable-tranches{border-top:1px solid #dfe7ec;margin-top:18px;padding-top:16px}
+.payable-tranches ol{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
+.payable-tranches li{display:grid;gap:4px;padding:12px 14px;border:1px solid #e2e9ee;border-radius:9px;background:#fff}
+.payable-tranches li>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:baseline}
+.payable-tranches .tranche-amt{font-size:16px;color:#006b52}
+.payable-export-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.payable-export-bar label{display:grid;gap:5px;font-weight:600;min-width:240px;flex:1}
+.payable-empty{display:grid;justify-items:center;gap:8px;text-align:center;padding:48px 20px}
+.payable-empty svg{color:#007863;width:36px;height:36px}
+.visually-hidden{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px;margin:-1px;padding:0;border:0;white-space:nowrap}
+@container (width < 680px){
+ .payable-table,.payable-table tbody,.payable-table tr,.payable-table th,.payable-table td{display:block;white-space:normal}
+ .payable-table thead{display:none}
+ .payable-table tr{padding:12px 14px;border-block-end:1px solid #d7e3e9;display:grid;gap:6px}
+ .payable-table tbody th{position:static;border:0;padding:0 0 4px;max-width:none;min-width:0;background:transparent}
+ .payable-table td{border:0;padding:0;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;text-align:right}
+ .payable-table td[data-label]::before{content:attr(data-label);color:#52697b;font-size:13px;text-align:left;margin-right:auto}
+ .payable-table td.actions-cell{justify-content:flex-end;padding-top:6px}
+ .payable-table td.actions-cell::before{display:none}
+}
+@media(max-width:960px){
+ .payable-metrics,.payable-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .payable-forms{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:720px){
+ .payable-filters{grid-template-columns:minmax(0,1fr)}
+ .payables article,.admin .payables article{padding:14px}
+ .payable-card>.line,.payable-card>p{padding:14px}
+ .payable-metrics article{padding:12px}
+}
+@media(max-width:480px){
+ .payable-metrics,.payable-detail-grid{grid-template-columns:minmax(0,1fr)}
+ .payables .buttons button{width:100%}
+}

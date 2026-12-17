@@ -5,6 +5,8 @@ namespace VendorCheck.Api.Data;
 public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> options) : DbContext(options)
 {
     public DbSet<ApprovalEvent> ApprovalEvents => Set<ApprovalEvent>();
+    public DbSet<VendorPayable> VendorPayables => Set<VendorPayable>();
+    public DbSet<VendorPayment> VendorPayments => Set<VendorPayment>();
     public DbSet<AdminEvent> AdminEvents => Set<AdminEvent>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<AppUser> Users => Set<AppUser>();
@@ -128,6 +130,46 @@ public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> 
                 OR ("State" = 'Approved' AND "Step" = 2 AND "WorkRole" IN ('Owner','Manager'))
                 OR ("State" = 'Paid' AND "Step" = 3 AND "WorkRole" IN ('Owner','Accountant'))
             )
+            """));
+
+        var payable = model.Entity<VendorPayable>();
+        payable.HasKey(p => new { p.TenantId, p.RunId });
+        payable.HasOne<ReconciliationRun>().WithMany().HasForeignKey(p => new { p.TenantId, p.RunId })
+            .OnDelete(DeleteBehavior.Cascade);
+        payable.Property(p => p.TotalAmount).HasPrecision(22, 0);
+        payable.Property(p => p.PaidAmount).HasPrecision(22, 0).HasDefaultValue(0m);
+        payable.Property(p => p.DueDateNote).HasMaxLength(300);
+        payable.Property(p => p.DueDateByEmail).HasMaxLength(254);
+        payable.Property(p => p.CreatedAt).HasDefaultValueSql("clock_timestamp()");
+        payable.HasIndex(p => new { p.TenantId, p.DueDate });
+        payable.ToTable(t =>
+        {
+            t.HasCheckConstraint("payable_amounts", """
+                "TotalAmount" > 0 AND "PaidAmount" >= 0 AND "PaidAmount" <= "TotalAmount"
+                AND (("PaidAmount" = "TotalAmount") = ("PaidAt" IS NOT NULL))
+                """);
+            t.HasCheckConstraint("payable_due_note", """
+                ("DueDateNote" IS NULL OR length(btrim("DueDateNote")) > 0)
+                AND ("DueDate" IS NULL OR ("DueDate" >= DATE '2000-01-01' AND "DueDate" <= DATE '9998-12-31'))
+                """);
+        });
+
+        var payment = model.Entity<VendorPayment>();
+        payment.HasKey(p => new { p.TenantId, p.RunId, p.Sequence });
+        payment.HasOne<VendorPayable>().WithMany().HasForeignKey(p => new { p.TenantId, p.RunId })
+            .OnDelete(DeleteBehavior.Cascade);
+        payment.Property(p => p.Amount).HasPrecision(22, 0);
+        payment.Property(p => p.Reference).HasMaxLength(80);
+        payment.Property(p => p.Note).HasMaxLength(300);
+        payment.Property(p => p.ActorEmail).HasMaxLength(254);
+        payment.Property(p => p.WorkRole).HasMaxLength(16);
+        payment.Property(p => p.CreatedAt).HasDefaultValueSql("clock_timestamp()");
+        payment.ToTable(t => t.HasCheckConstraint("vendor_payment", """
+            "Sequence" > 0 AND "Amount" > 0
+            AND "PaidDate" >= DATE '2000-01-01' AND "PaidDate" <= DATE '9998-12-31'
+            AND length(btrim("Reference")) > 0
+            AND ("Note" IS NULL OR length(btrim("Note")) > 0)
+            AND "WorkRole" IN ('Owner','Accountant')
             """));
 
         var row = model.Entity<ReconciliationRow>();

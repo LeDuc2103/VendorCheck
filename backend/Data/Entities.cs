@@ -17,6 +17,7 @@ public static class WorkRoles
     public static bool CanPrepare(string role) => role is "Owner" or "Reconciler";
     public static bool CanApprove(string role) => role is "Owner" or "Manager";
     public static bool CanPay(string role) => role is "Owner" or "Accountant";
+    public static bool CanManagePayable(string role) => role is "Owner" or "Manager" or "Accountant";
 }
 
 public sealed class AppUser
@@ -111,6 +112,36 @@ public sealed class ApprovalEvent
     public decimal? Amount { get; set; }
     public string? Note { get; set; }
     public string? Reference { get; set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+}
+
+public sealed class VendorPayable
+{
+    public Guid TenantId { get; set; }
+    public Guid RunId { get; set; }
+    public decimal TotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public DateOnly? DueDate { get; set; }
+    public string? DueDateNote { get; set; }
+    public string? DueDateByEmail { get; set; }
+    public DateTimeOffset? DueDateUpdatedAt { get; set; }
+    public DateTimeOffset ApprovedAt { get; set; }
+    public DateTimeOffset? PaidAt { get; set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+}
+
+public sealed class VendorPayment
+{
+    public Guid TenantId { get; set; }
+    public Guid RunId { get; set; }
+    public int Sequence { get; set; }
+    public decimal Amount { get; set; }
+    public DateOnly PaidDate { get; set; }
+    public required string Reference { get; set; }
+    public string? Note { get; set; }
+    public Guid ActorId { get; set; }
+    public required string ActorEmail { get; set; }
+    public required string WorkRole { get; set; }
     public DateTimeOffset CreatedAt { get; private set; }
 }
 

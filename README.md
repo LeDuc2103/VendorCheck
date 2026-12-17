@@ -21,8 +21,8 @@ flowchart TD
     D --> R["Yêu cầu điều chỉnh kèm lý do"]
     E --> R
     R --> C
-    E --> F["Người khác duyệt và khóa kỳ"]
-    F --> G["Kế toán ghi nhận trả đủ, nhập mã chứng từ"]
+    E --> F["Người khác duyệt, đặt hạn và khóa kỳ"]
+    F --> G["Quản lý công nợ · Trả từng phần hoặc tất toán, theo dõi quá hạn, xuất Excel"]
 ```
 
 ### Ai làm gì?
@@ -32,8 +32,8 @@ flowchart TD
 | Admin hệ thống | Tạo doanh nghiệp, cấp tài khoản, đổi vai trò, quản lý gói, nhà thầu và hỗ trợ hợp đồng | Xem chi tiết cần lý do và nhật ký. Không duyệt hoặc thanh toán thay khách |
 | Chủ doanh nghiệp | Thiết lập hợp đồng và kiêm nhiệm các bước nghiệp vụ | Không tự duyệt phiên mình lập hoặc xác nhận |
 | Nhân viên đối soát | Nhập bảng, tra chênh lệch, lưu phiên và xác nhận số chốt | Chỉ xử lý phiên mới nhất cùng nhà thầu và kỳ |
-| Trưởng phòng | Kiểm tra căn cứ, trả về hoặc duyệt | Duyệt xong sẽ khóa kỳ |
-| Kế toán | Kiểm tra số đã duyệt và ghi nhận trả đủ | Bắt buộc mã chứng từ, chỉ ghi nhận một lần |
+| Trưởng phòng | Kiểm tra căn cứ, trả về hoặc duyệt, đặt hạn thanh toán | Duyệt xong sẽ khóa kỳ và tạo khoản công nợ phải trả |
+| Kế toán | Theo dõi công nợ, đặt hạn và ghi nhận thanh toán từng phần hoặc tất toán | Bắt buộc mã chứng từ, chặn trả vượt số dư và chặn ghi trùng |
 
 Bốn vai trò khách có thể xem lịch sử và chi phí trong doanh nghiệp của mình. Với gói Trial, dùng hai tài khoản riêng. Nhân viên vừa lập vừa xác nhận, chủ doanh nghiệp duyệt rồi ghi nhận thanh toán. Với gói Basic có thể tách thành bốn người.
 
@@ -67,16 +67,17 @@ Từ kết quả đã lưu, chọn **Xem phê duyệt**. Đối chiếu tiền n
 | --- | --- |
 | Chờ kiểm tra | Nhân viên nhập số chốt nguyên dương. Khi có cảnh báo, thiếu căn cứ hoặc đổi số gợi ý, nhập giải trình 5–300 ký tự |
 | Yêu cầu điều chỉnh | Đọc lý do, sửa tệp và lưu thành phiên mới. Phiên trước vẫn có trong lịch sử |
-| Đã xác nhận | Người đủ quyền khác kiểm tra, yêu cầu điều chỉnh hoặc bấm **Duyệt và khóa kỳ** |
-| Đã duyệt | Kỳ đã khóa. Sau khi trả đủ, kế toán nhập mã chứng từ và chọn **Ghi nhận đã thanh toán** |
-| Đã thanh toán | Tra cứu số tiền, chứng từ, người thao tác, thời gian và ghi chú trong nhật ký |
+| Đã xác nhận | Người đủ quyền khác kiểm tra, yêu cầu điều chỉnh hoặc bấm **Duyệt và khóa kỳ** (có thể đặt hạn thanh toán) |
+| Đã duyệt | Kỳ đã khóa và tạo khoản công nợ. Đặt/cập nhật hạn thanh toán, ghi nhận thanh toán từng phần hoặc tất toán |
+| Đã thanh toán | Tra cứu số tiền, các đợt thanh toán, chứng từ, người thao tác, thời gian và ghi chú trong nhật ký |
 
-Hệ thống chặn tự duyệt kể cả khi người lập vừa đổi vai trò. Chưa hỗ trợ trả một phần, hoàn tiền hoặc mở lại kỳ đã duyệt. Phiên cũ thiếu nhật ký người lập chỉ dùng để tra cứu.
+Hệ thống chặn tự duyệt kể cả khi người lập vừa đổi vai trò. Mục **Công nợ** tổng hợp tổng tiền phải trả, đã thanh toán, còn phải trả, công nợ quá hạn (so hạn thanh toán với ngày hiện tại theo giờ Việt Nam), cho phép ghi nhận nhiều đợt thanh toán kèm mã chứng từ và xuất báo cáo công nợ Excel 4 trang tính. Chưa hỗ trợ hoàn tiền, mở lại kỳ đã duyệt hay chuyển khoản ngân hàng. Phiên cũ thiếu nhật ký người lập chỉ dùng để tra cứu.
 
 ### 4. Tra cứu và theo dõi chi phí
 
 - **Lịch sử** nhóm phiên theo nhà thầu và tháng. Chọn hai phiên để xem riêng thay đổi của bảng công và bảng kê, rồi xuất Excel. Admin cần ghi lý do khi xem chi tiết hoặc so sánh. Yêu cầu xuất so sánh cũng được ghi nhật ký.
 - **Chi phí** hiển thị 3, 6 hoặc 12 tháng. Mỗi nhà thầu chỉ đóng góp phiên mới nhất của từng tháng. Cảnh báo dựa trên tổng các khoản kê cao vượt ngưỡng người xem chọn. Ngưỡng này sẽ đặt lại khi tải lại trang.
+- **Công nợ** hiển thị toàn bộ các kỳ đã duyệt: tổng phải trả, đã thanh toán, còn phải trả, công nợ quá hạn, sắp đến hạn (≤ 7 ngày), tổng hợp theo từng nhà thầu, lịch sử các đợt thanh toán từng phần và xuất báo cáo Excel 4 trang tính. Admin xem tổng hợp, cần lý do để mở chi tiết đợt trả hoặc xuất Excel.
 - **Gói dịch vụ** giới hạn số tài khoản và nhà thầu đang hoạt động. Trial cho phép 2 tài khoản và 3 nhà thầu, Basic là 5 và 10, Pro không giới hạn. Hạ gói giữ dữ liệu hiện có và chặn thêm khi đã đạt giới hạn.
 - Ứng dụng cảnh báo từ 7 ngày trước hạn. Trong **Lưu trữ**, admin xem được doanh nghiệp đã hết hạn và ngày có thể duyệt xóa. Sau ít nhất 90 ngày kể từ khi hết hạn, admin có thể xác nhận xóa bằng tên doanh nghiệp và OTP riêng. Khóa thủ công không bắt đầu thời gian chờ xóa.
 

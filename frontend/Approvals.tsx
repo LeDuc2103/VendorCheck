@@ -1,12 +1,13 @@
 import {useEffect,useMemo,useState} from 'react'
-import {Check,FileCheck2,History,RefreshCw,Undo2} from 'lucide-react'
+import {Check,FileCheck2,History,RefreshCw,Undo2,Wallet} from 'lucide-react'
 import {request,type Run} from './api.ts'
 import type {Account} from './Auth.tsx'
+import {classifyPayable,dueLabel,formatDate,payableStatusNames} from './payables.ts'
 import {cash,monthLabel} from './pricing.ts'
 import {actionsFor,latestRuns,roleNames,settlement,stateNames,type ApprovalEntry,type ApprovalState,type ReviewInfo} from './approval.ts'
 import './approvals.css'
 
-type Props={account:Account,runs:Run[],initialId:string,open:(run:Run)=>void,disabled:boolean,
+type Props={account:Account,runs:Run[],initialId:string,open:(run:Run)=>void,openPayable?:(runId:string)=>void,disabled:boolean,
   task:(work:()=>Promise<void>)=>Promise<void>,refresh:()=>Promise<void>}
 
 export function Timeline({events}:{events:ApprovalEntry[]}){
@@ -59,7 +60,9 @@ export function Approvals({runs,initialId,...props}:Props){
           {shown.map(r=><button key={r.runId} disabled={props.disabled} aria-current={r.runId===run?.runId?'true':undefined}
             onClick={()=>choose(r.runId)}>
             <strong>{r.code} · {r.vendor}</strong><span>{monthLabel(r.month)} · Phiên #{r.version}</span>
-            <span className={'phase '+r.state}>{stateNames[r.state]}</span>
+            <span className={'phase '+r.state}>
+              {r.state==='Approved'&&r.payablePaid&&BigInt(r.payablePaid)>0n?'Thanh toán một phần':stateNames[r.state]}
+            </span>
           </button>)}
           {!shown.length&&<p>Không có kỳ phù hợp.</p>}
         </div>
@@ -92,38 +95,46 @@ function ReviewPanel(props:PanelProps){
   </article>
 }
 
-function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSaved}:PanelProps&{info:ReviewInfo,route:string,onSaved:()=>void}){
-  const {basis,events,latest}=info
+function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSaved,openPayable}:PanelProps&{info:ReviewInfo,route:string,onSaved:()=>void}){
+  const {basis,events,latest,payable,payments,today}=info
   const last=events.at(-1)
   const choices=actionsFor(info,account.workRole,account.userId)
   const {state,own,approve,correct,pay}=choices
   const [input,setInput]=useState(basis.expected??'')
   const [note,setNote]=useState('')
   const [reference,setReference]=useState('')
+  const [dueDate,setDueDate]=useState('')
   const {amount,explain}=settlement(input,basis)
   const actionable=choices.confirm||approve||correct||pay
   const enough=note.trim().length>=5
+  const payableView=payable&&today?classifyPayable(payable,today):null
+  const remainingText=payable?.remainingAmount??last?.amount
 
   function send(action:'confirm'|'return'|'approve'|'pay'){
     const title=run.vendor+' · '+monthLabel(run.month)+' · #'+run.version
-    if(action==='approve'&&!window.confirm('Duyệt '+cash(last?.amount)+' và khóa kỳ '+title+'?'))return
-    if(action==='pay'&&!window.confirm('Xác nhận đã thanh toán đủ '+cash(last?.amount)+' cho '+title+' theo chứng từ '+reference.trim()+'?'))return
+    if(action==='approve'&&!window.confirm('Duyệt '+cash(last?.amount)+(dueDate?' (hạn thanh toán '+formatDate(dueDate)+')':'')+' và khóa kỳ '+title+'?'))return
+    if(action==='pay'&&!window.confirm('Xác nhận đã thanh toán đủ '+(payable&&BigInt(payable.paidAmount)>0n?'phần còn lại ':'')+cash(remainingText)+' cho '+title+' theo chứng từ '+reference.trim()+'?'))return
     void task(async()=>{
       const result=await request<{state:ApprovalState}>(route,{action,from:state,note:note.trim()||undefined,
-        amount:action==='confirm'?amount:undefined,reference:action==='pay'?reference.trim():undefined})
+        amount:action==='confirm'?amount:undefined,reference:action==='pay'?reference.trim():undefined,
+        dueDate:action==='approve'?(dueDate||undefined):undefined})
       saved(result.state)
       try{await refresh()}catch(error){onSaved();throw error}
     })
   }
 
   return <>
-    <div className="approval-state" role="status"><span className={'phase '+state}>{stateNames[state]}</span>
+    <div className="approval-state" role="status"><span className={'phase '+state}>
+      {payable&&payable.status==='Partial'?'Thanh toán một phần':stateNames[state]}
+    </span>
       {!latest?'Phiên đã được thay thế. Chỉ dùng để tra cứu.':
         state==='Legacy'?'Cần lập phiên mới để xác định người lập.':
         state==='Returned'?'Lập phiên mới sau khi điều chỉnh hai bảng.':
         state==='Paid'?'Đã khóa kỳ và ghi nhận trả đủ.':
-        state==='Approved'?'Kỳ đã khóa. Chờ kế toán ghi nhận thanh toán.':
-        state==='Confirmed'?(own?'Người lập hoặc xác nhận không được tự duyệt.':'Duyệt sẽ khóa kỳ này.'):
+        state==='Approved'?(payable?.status==='Partial'
+          ?'Đã thanh toán một phần ('+cash(payable.paidAmount)+' / '+cash(payable.totalAmount)+'). Có thể trả tiếp ở mục Công nợ hoặc tất toán ngay.'
+          :'Kỳ đã khóa. Chờ kế toán ghi nhận thanh toán từng phần hoặc trả đủ.'):
+        state==='Confirmed'?(own?'Người lập hoặc xác nhận không được tự duyệt.':'Duyệt sẽ khóa kỳ này và tạo khoản công nợ phải trả.'):
         'Chờ nhân viên đối soát xác nhận số tiền.'}
     </div>
     <div className="approval-money">
@@ -131,25 +142,54 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
       <div><span>Theo hợp đồng</span><strong>{cash(basis.expected)}</strong></div>
       <div><span>{state==='Paid'?'Đã thanh toán':state==='Approved'?'Đã duyệt':'Số chốt'}</span><strong>{cash(last?.amount)}</strong></div>
     </div>
+    {payable&&<div className="approval-money" style={{marginTop:-8}}>
+      <div><span>Đã thanh toán ({payable.paymentCount} đợt)</span><strong>{cash(payable.paidAmount)}</strong></div>
+      <div><span>Còn phải trả</span><strong>{cash(payable.remainingAmount)}</strong></div>
+      <div>
+        <span>Hạn thanh toán · {payableStatusNames[payable.status]}</span>
+        <strong>{formatDate(payable.dueDate)}{payableView?' · '+dueLabel(payableView):''}</strong>
+      </div>
+    </div>}
+    {payable&&openPayable&&<div className="buttons" style={{marginBottom:12}}>
+      <button type="button" disabled={disabled} onClick={()=>openPayable(run.runId)}>
+        <Wallet/>{payable.status==='Paid'?'Xem chi tiết công nợ & đợt trả':'Quản lý hạn trả / Thanh toán từng phần'}
+      </button>
+    </div>}
     {basis.warnings.length>0&&<ul className="approval-warnings">{basis.warnings.map(w=><li key={w}>{w}</li>)}</ul>}
     {actionable&&<fieldset className="decision" disabled={disabled}>
       {choices.confirm&&<label>Số chốt thanh toán (đồng)
         <input value={input} onChange={e=>setInput(e.target.value)} inputMode="numeric" maxLength={30} placeholder="Nhập số đồng nguyên dương"/>
         <span>{amount?cash(amount):'Nhập số tiền lớn hơn 0, tối đa 22 chữ số.'}</span></label>}
-      {pay&&<label>Mã chứng từ thanh toán
+      {approve&&<label>Hạn thanh toán (tùy chọn)
+        <input type="date" value={dueDate} min="2000-01-01" max="9998-12-31" onChange={e=>setDueDate(e.target.value)}/>
+        <span>Có thể đặt ngay khi duyệt hoặc cập nhật sau tại mục Công nợ.</span></label>}
+      {pay&&<label>Mã chứng từ thanh toán đủ {payable&&BigInt(payable.paidAmount)>0n?'phần còn lại ('+cash(payable.remainingAmount)+')':''}
         <input value={reference} maxLength={80} onChange={e=>setReference(e.target.value)} placeholder="Ví dụ PC-001"/>
-        <span>Chỉ ghi nhận khi đã trả đủ. VendorCheck không thực hiện chuyển khoản.</span></label>}
+        <span>Bấm nút bên dưới để ghi nhận tất toán phần còn lại. Muốn thanh toán từng phần, mở mục Công nợ.</span></label>}
       <label>{choices.confirm&&explain?'Giải trình bắt buộc khi xác nhận':'Ghi chú'}
         <input maxLength={300} value={note} placeholder={correct?'Cần ít nhất 5 ký tự khi trả về':'Nhập ghi chú'} onChange={e=>setNote(e.target.value)}/>
         {(correct||choices.confirm&&explain)&&<span>Cần ít nhất 5 ký tự {correct&&choices.confirm&&explain?'khi trả về hoặc xác nhận':correct?'khi trả về':'để giải trình'}.</span>}
       </label>
       <div className="buttons">
-        {correct&&<button disabled={!enough} onClick={()=>send('return')}><Undo2/>Yêu cầu điều chỉnh</button>}
-        {choices.confirm&&<button className="primary" disabled={!amount||explain&&!enough} onClick={()=>send('confirm')}><Check/>Xác nhận số chốt</button>}
-        {approve&&<button className="primary" onClick={()=>send('approve')}><Check/>Duyệt và khóa kỳ</button>}
-        {pay&&<button className="primary" disabled={!reference.trim()} onClick={()=>send('pay')}><Check/>Ghi nhận đã thanh toán</button>}
+        {correct&&<button type="button" disabled={!enough} onClick={()=>send('return')}><Undo2/>Yêu cầu điều chỉnh</button>}
+        {choices.confirm&&<button type="button" className="primary" disabled={!amount||explain&&!enough} onClick={()=>send('confirm')}><Check/>Xác nhận số chốt</button>}
+        {approve&&<button type="button" className="primary" onClick={()=>send('approve')}><Check/>Duyệt và khóa kỳ</button>}
+        {pay&&<button type="button" className="primary" disabled={!reference.trim()} onClick={()=>send('pay')}><Check/>
+          {payable&&BigInt(payable.paidAmount)>0n?'Tất toán phần còn lại ('+cash(payable.remainingAmount)+')':'Ghi nhận đã thanh toán'}
+        </button>}
       </div>
     </fieldset>}
+    {payments&&payments.length>0&&<section className="approval-history">
+      <h2><Wallet/>Các đợt thanh toán đã ghi nhận ({payments.length})</h2>
+      <ol>{payments.map(p=><li key={p.sequence}>
+        <div><strong>Đợt #{p.sequence} · Ngày {formatDate(p.paidDate)}</strong>
+          <time dateTime={p.createdAt}>{new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></div>
+        <p>{p.actorEmail} · {roleNames[p.workRole]}</p>
+        <strong>{cash(p.amount)}</strong>
+        <p>Chứng từ · {p.reference}</p>
+        {p.note&&<p>{p.note}</p>}
+      </li>)}</ol>
+    </section>}
     <Timeline events={events}/>
   </>
 }

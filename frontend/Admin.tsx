@@ -1,12 +1,15 @@
 import {roleNames,type WorkRole} from './approval.ts'
 import {Timeline} from './Approvals.tsx'
 import {useEffect,useState,type FormEvent} from 'react'
-import {Building2,Users,BriefcaseBusiness,Files,History,Layers,LogOut,Plus,ShieldCheck,Package,Archive,ChartColumn,FileSignature} from 'lucide-react'
+import {Building2,Users,BriefcaseBusiness,Files,History,Layers,LogOut,Plus,ShieldCheck,Package,Archive,ChartColumn,FileSignature,Wallet} from 'lucide-react'
 import {Contracts,PriceReview} from './Contracts.tsx'
 import {extraText} from './check.ts'
 import {request,fromHistory,type Catalog,type RunDetail,type OtpMethod,type OtpSent} from './api.ts'
 import {CostDashboard,useCostThreshold} from './CostDashboard.tsx'
 import type {RunRef} from './costs.ts'
+import {Payables} from './Payables.tsx'
+import {formatDate} from './payables.ts'
+import {cash} from './pricing.ts'
 import {RunList} from './RunList.tsx'
 import './admin.css'
 
@@ -16,8 +19,8 @@ type Client={workRole:WorkRole,tenantId:string,userId:string,email:string,phone:
 type EventRow={eventId:string,tenantId:string,targetId:string,createdAt:string,action:string,reason:string|null}
 type Dashboard={methods:OtpMethod[],plans:Plan[],companies:Company[],users:Client[],today:string,events:EventRow[]}
 type Credential={email:string,password:string}
-const tabs=['Doanh nghiệp','Tài khoản','Nhà thầu','Đối soát','Nhật ký','Gói dịch vụ','Lưu trữ','Chi phí','Hợp đồng']
-const icons=[Building2,Users,BriefcaseBusiness,Files,History,Package,Archive,ChartColumn,FileSignature]
+const tabs=['Doanh nghiệp','Tài khoản','Nhà thầu','Đối soát','Nhật ký','Gói dịch vụ','Lưu trữ','Chi phí','Hợp đồng','Công nợ']
+const icons=[Building2,Users,BriefcaseBusiness,Files,History,Package,Archive,ChartColumn,FileSignature,Wallet]
 const date=(value:string|null)=>value?value.split('-').reverse().join('/'):'Chưa đặt hạn'
 
 function RoleOptions(){
@@ -133,7 +136,7 @@ export function Admin({logout,userId}:{logout:()=>void,userId:string}){
     })
   }
   const trial=data?new Date(Date.parse(data.today)+13*86400000).toISOString().slice(0,10):''
-  const scope=(tab>0&&tab<4)||tab===7||tab===8
+  const scope=(tab>0&&tab<4)||tab===7||tab===8||tab===9
   return <div className="admin">
     <div className="sidebar">
       <div className="brand"><Layers/>VendorCheck</div>
@@ -241,6 +244,8 @@ export function Admin({logout,userId}:{logout:()=>void,userId:string}){
               </div>)}
             </article>
           </>}
+          {tab===9&&<Payables adminPath={path} companyName={company.name} userId={userId} disabled={busy} task={task}
+            openRun={run=>{setDetail({run});setTab(3)}}/>}
           {tab===8&&<Contracts catalog={catalog} adminPath={path} refresh={refresh} disabled={busy} task={task}/>}
           {tab===7&&<CostDashboard {...threshold} runs={catalog.runs} adminPath={path} disabled={busy}
             open={run=>{setDetail({run});setTab(3)}}/>}
@@ -253,6 +258,17 @@ export function Admin({logout,userId}:{logout:()=>void,userId:string}){
                   <input name="reason" placeholder="Ví dụ, hỗ trợ theo yêu cầu của khách" minLength={5} maxLength={300} required/></label>
                   <button className="primary">Ghi nhật ký và mở</button></form>:
                   <><Timeline events={detail.content.events}/>
+                    {detail.content.payments&&detail.content.payments.length>0&&<section className="approval-history">
+                      <h2><Wallet/>Các đợt thanh toán ({detail.content.payments.length})</h2>
+                      <ol>{detail.content.payments.map(p=><li key={p.sequence}>
+                        <div><strong>Đợt #{p.sequence} · Ngày {formatDate(p.paidDate)}</strong>
+                          <time dateTime={p.createdAt}>{new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></div>
+                        <p>{p.actorEmail} · {roleNames[p.workRole]}</p>
+                        <strong>{cash(p.amount)}</strong>
+                        <p>Chứng từ · {p.reference}</p>
+                        {p.note&&<p>{p.note}</p>}
+                      </li>)}</ol>
+                    </section>}
                     <PriceReview review={detail.content.review} rows={fromHistory(detail.content.rows)}/>
                   <div className="scroll"><table className="source-pricing"><thead><tr><th>Nguồn</th><th>Dòng</th><th>Mã nhân viên</th><th>Giờ</th><th>OT</th><th>Giờ lễ, đêm và đơn giá</th><th>Tiền (đ)</th></tr></thead>
                     <tbody>{detail.content.rows.map(r=><tr key={r.source+r.rowNumber}><td>{r.source==='factory'?'Bảng công':'Bảng kê'}</td>

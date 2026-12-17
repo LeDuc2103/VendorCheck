@@ -463,6 +463,114 @@ namespace VendorCheck.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("VendorCheck.Api.Data.VendorPayable", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("clock_timestamp()");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("DueDateByEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<string>("DueDateNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("DueDateUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("PaidAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(22)
+                        .HasColumnType("numeric(22,0)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(22)
+                        .HasColumnType("numeric(22,0)");
+
+                    b.HasKey("TenantId", "RunId");
+
+                    b.HasIndex("TenantId", "DueDate");
+
+                    b.ToTable("VendorPayables", t =>
+                        {
+                            t.HasCheckConstraint("payable_amounts", "\"TotalAmount\" > 0 AND \"PaidAmount\" >= 0 AND \"PaidAmount\" <= \"TotalAmount\"\nAND ((\"PaidAmount\" = \"TotalAmount\") = (\"PaidAt\" IS NOT NULL))");
+
+                            t.HasCheckConstraint("payable_due_note", "(\"DueDateNote\" IS NULL OR length(btrim(\"DueDateNote\")) > 0)\nAND (\"DueDate\" IS NULL OR (\"DueDate\" >= DATE '2000-01-01' AND \"DueDate\" <= DATE '9998-12-31'))");
+                        });
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.VendorPayment", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ActorEmail")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(22)
+                        .HasColumnType("numeric(22,0)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("clock_timestamp()");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateOnly>("PaidDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("WorkRole")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("TenantId", "RunId", "Sequence");
+
+                    b.ToTable("VendorPayments", t =>
+                        {
+                            t.HasCheckConstraint("vendor_payment", "\"Sequence\" > 0 AND \"Amount\" > 0\nAND \"PaidDate\" >= DATE '2000-01-01' AND \"PaidDate\" <= DATE '9998-12-31'\nAND length(btrim(\"Reference\")) > 0\nAND (\"Note\" IS NULL OR length(btrim(\"Note\")) > 0)\nAND \"WorkRole\" IN ('Owner','Accountant')");
+                        });
+                });
+
             modelBuilder.Entity("VendorCheck.Api.Data.AppUser", b =>
                 {
                     b.HasOne("VendorCheck.Api.Data.Tenant", null)
@@ -518,6 +626,24 @@ namespace VendorCheck.Api.Migrations
                     b.HasOne("VendorCheck.Api.Data.Vendor", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "VendorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.VendorPayable", b =>
+                {
+                    b.HasOne("VendorCheck.Api.Data.ReconciliationRun", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.VendorPayment", b =>
+                {
+                    b.HasOne("VendorCheck.Api.Data.VendorPayable", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

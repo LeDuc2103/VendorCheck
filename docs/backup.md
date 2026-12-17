@@ -21,7 +21,7 @@ powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 now
 powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 verify
 ```
 
-`verify` đọc bản gần nhất, khôi phục bằng một giao dịch trên database riêng, kiểm tra tám bảng nghiệp vụ có Row Level Security và một tài khoản Admin. Tám bảng bao gồm `ApprovalEvents`. Với bản sao cũ, công cụ kiểm tra bảy bảng khi đã có hợp đồng hoặc sáu bảng nếu chưa có hợp đồng. Sau đó công cụ dọn đúng database tạm. Muốn chỉ định bản cũ, thêm `-Archive` và tên file trong thư mục sao lưu.
+`verify` đọc bản gần nhất, khôi phục bằng một giao dịch trên database riêng, kiểm tra mười bảng nghiệp vụ có Row Level Security và một tài khoản Admin. Mười bảng bao gồm `ApprovalEvents`, `VendorPayables` và `VendorPayments`. Với bản sao cũ, công cụ kiểm tra tám bảng khi mới có phê duyệt, bảy bảng khi đã có hợp đồng hoặc sáu bảng nếu chưa có hợp đồng. Sau đó công cụ dọn đúng database tạm. Muốn chỉ định bản cũ, thêm `-Archive` và tên file trong thư mục sao lưu.
 
 ## Giữ một bản phục hồi để điều tra
 

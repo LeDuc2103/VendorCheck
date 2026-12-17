@@ -45,6 +45,53 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
 
+    INSERT INTO "VendorPayables" ("TenantId","RunId","TotalAmount","PaidAmount","DueDate","ApprovedAt")
+        VALUES (a,run,250000,0,'2026-12-25',clock_timestamp());
+    IF (SELECT count(*) FROM "VendorPayables") <> 1 THEN RAISE EXCEPTION 'Missing payable'; END IF;
+    BEGIN
+        UPDATE "VendorPayables" SET "TotalAmount"=999;
+        RAISE EXCEPTION 'Payable total modified';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        DELETE FROM "VendorPayables";
+        RAISE EXCEPTION 'Payable deleted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    INSERT INTO "VendorPayments" ("TenantId","RunId","Sequence","Amount","PaidDate","Reference","ActorId","ActorEmail","WorkRole")
+        VALUES (a,run,1,100000,'2026-12-16','PC-01',actor,a::text || '@example.invalid','Accountant');
+    UPDATE "VendorPayables" SET "PaidAmount"=100000 WHERE "TenantId"=a AND "RunId"=run;
+    BEGIN
+        INSERT INTO "VendorPayments" ("TenantId","RunId","Sequence","Amount","PaidDate","Reference","ActorId","ActorEmail","WorkRole")
+            VALUES (a,run,3,50000,'2026-12-16','PC-03',actor,a::text || '@example.invalid','Accountant');
+        RAISE EXCEPTION 'Out-of-order payment accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    BEGIN
+        INSERT INTO "VendorPayments" ("TenantId","RunId","Sequence","Amount","PaidDate","Reference","ActorId","ActorEmail","WorkRole")
+            VALUES (a,run,2,150001,'2026-12-16','PC-OVER',actor,a::text || '@example.invalid','Accountant');
+        RAISE EXCEPTION 'Overpayment accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    BEGIN
+        UPDATE "VendorPayments" SET "Amount"=1;
+        RAISE EXCEPTION 'Payment modified';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        DELETE FROM "VendorPayments";
+        RAISE EXCEPTION 'Payment deleted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    INSERT INTO "VendorPayments" ("TenantId","RunId","Sequence","Amount","PaidDate","Reference","ActorId","ActorEmail","WorkRole")
+        VALUES (a,run,2,150000,'2026-12-17','PC-02',actor,a::text || '@example.invalid','Owner');
+    UPDATE "VendorPayables" SET "PaidAmount"=250000, "PaidAt"=clock_timestamp() WHERE "TenantId"=a AND "RunId"=run;
+    BEGIN
+        UPDATE "VendorPayables" SET "DueDate"='2027-01-01' WHERE "TenantId"=a AND "RunId"=run;
+        RAISE EXCEPTION 'Settled payable modified';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+
     INSERT INTO "ReconciliationRows" ("TenantId","RunId","Source","RowNumber","WorkerCode","Hours","Ot","Amount") VALUES
         (a,run,'factory',2,'001',8,0,200000),
         (a,run,'vendor',2,'001',8,2,250000),
@@ -88,6 +135,9 @@ BEGIN
     END;
     PERFORM set_config('vendorcheck.tenant_id', b::text, true);
     IF EXISTS (SELECT FROM "ApprovalEvents") THEN RAISE EXCEPTION 'Approval data leak'; END IF;
+    IF EXISTS (SELECT FROM "VendorPayables") OR EXISTS (SELECT FROM "VendorPayments") THEN
+        RAISE EXCEPTION 'Payable data leak';
+    END IF;
     IF EXISTS (SELECT FROM "VendorContracts") THEN RAISE EXCEPTION 'Rate card data leak'; END IF;
     IF EXISTS (SELECT FROM "Tenants") OR EXISTS (SELECT FROM "Vendors") OR EXISTS (SELECT FROM "ReconciliationRuns")
         OR EXISTS (SELECT FROM "ReconciliationRows") THEN RAISE EXCEPTION 'Tenant data leak'; END IF;

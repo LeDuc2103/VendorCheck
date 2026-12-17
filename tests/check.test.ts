@@ -1,7 +1,8 @@
 import {actionsFor,latestRuns,settlement,type ReviewInfo} from '../frontend/approval.ts'
 import {costSeries,parseThreshold,type Cost} from '../frontend/costs.ts'
+import {analyzePayables,classifyPayable,dueLabel,filterPayables,parsePaymentAmount,type PayableItem,type PaymentTranche} from '../frontend/payables.ts'
 import {compareVersions} from '../frontend/versions.ts'
-import {versionReport} from '../frontend/excel.ts'
+import {payableReport,versionReport} from '../frontend/excel.ts'
 import ExcelJS from 'exceljs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -238,4 +239,86 @@ test('so phiên phát hiện riêng thay đổi ca đêm, phụ cấp và giờ 
   assert.match(label,/Phụ cấp đêm/)
   const lines=versionReport(diff).getWorksheet('Dòng nguồn')!
   assert.equal(lines.getCell('M3').value,5000)
+})
+
+test('công nợ tính đúng quá hạn, thanh toán từng phần, số nguyên lớn và báo cáo Excel 4 trang',async()=>{
+  const today='2026-12-17'
+  const basePayable:PayableItem={
+    runId:'r1',vendorId:'v1',vendor:'Công ty A',code:'V01',vendorArchived:false,
+    month:'2026-11-01',version:2,totalAmount:'9007199254740993',paidAmount:'4000000000000000',
+    remainingAmount:'5007199254740993',paymentCount:1,dueDate:'2026-12-10',
+    dueDateNote:'Thanh toán 2 đợt',dueDateByEmail:'kt@example.invalid',dueDateUpdatedAt:'2026-12-01T00:00:00Z',
+    approvedAt:'2026-12-01T02:00:00Z',paidAt:null,lastPaidDate:'2026-12-05',status:'Partial'
+  }
+  const dueToday:PayableItem={
+    ...basePayable,runId:'r2',month:'2026-12-01',version:1,totalAmount:'500000',paidAmount:'0',
+    remainingAmount:'500000',paymentCount:0,dueDate:'2026-12-17',lastPaidDate:null,status:'Unpaid'
+  }
+  const noDue:PayableItem={
+    ...basePayable,runId:'r3',vendorId:'v2',vendor:'Công ty B',code:'V02',month:'2026-12-01',
+    totalAmount:'300000',paidAmount:'0',remainingAmount:'300000',paymentCount:0,dueDate:null,lastPaidDate:null,status:'Unpaid'
+  }
+  const settledLate:PayableItem={
+    ...basePayable,runId:'r4',vendorId:'v2',vendor:'Công ty B',code:'V02',month:'2026-10-01',
+    totalAmount:'200000',paidAmount:'200000',remainingAmount:'0',paymentCount:1,dueDate:'2026-11-15',
+    paidAt:'2026-11-20T05:00:00Z',lastPaidDate:'2026-11-20',status:'Paid'
+  }
+
+  const overdueView=classifyPayable(basePayable,today)
+  assert.equal(overdueView.dueState,'overdue')
+  assert.equal(overdueView.daysOverdue,7)
+  assert.equal(dueLabel(overdueView),'Quá hạn 7 ngày')
+  const todayView=classifyPayable(dueToday,today)
+  assert.equal(todayView.dueState,'dueSoon')
+  assert.equal(todayView.daysOverdue,0)
+  assert.equal(dueLabel(todayView),'Đến hạn hôm nay')
+  const paidView=classifyPayable(settledLate,today)
+  assert.equal(paidView.dueState,'settled')
+  assert.equal(paidView.paidLateDays,5)
+  assert.match(dueLabel(paidView),/trễ 5 ngày/)
+
+  const analysis=analyzePayables([settledLate,noDue,dueToday,basePayable],today)
+  assert.deepEqual(analysis.views.map(v=>v.item.runId),['r1','r2','r3','r4'])
+  assert.equal(analysis.totals.totalPayable,9007199255740993n)
+  assert.equal(analysis.totals.totalPaid,4000000000200000n)
+  assert.equal(analysis.totals.totalRemaining,5007199255540993n)
+  assert.equal(analysis.totals.totalOverdue,5007199254740993n)
+  assert.equal(analysis.totals.overdueCount,1)
+  assert.equal(analysis.totals.dueSoonCount,1)
+  assert.equal(analysis.totals.noDueDateCount,1)
+  assert.equal(analysis.totals.settledCount,1)
+  assert.equal(analysis.byVendor[0].code,'V01')
+  assert.equal(analysis.byVendor[0].nearestDueDate,'2026-12-10')
+  assert.equal(analysis.byVendor[1].nearestDueDate,null)
+
+  assert.deepEqual(filterPayables(analysis.views,'overdue','','').map(v=>v.item.runId),['r1'])
+  assert.deepEqual(filterPayables(analysis.views,'partial','','').map(v=>v.item.runId),['r1'])
+  assert.deepEqual(filterPayables(analysis.views,'open','v2','').map(v=>v.item.runId),['r3'])
+  assert.deepEqual(filterPayables(analysis.views,'paid','','10/2026').map(v=>v.item.runId),['r4'])
+
+  assert.deepEqual(parsePaymentAmount('500.000',1000000n),{amount:'500000',error:null})
+  assert.equal(parsePaymentAmount('1.000.001',1000000n).amount,null)
+  assert.equal(parsePaymentAmount('0',1000000n).amount,null)
+  assert.equal(parsePaymentAmount('-5',1000000n).amount,null)
+
+  const payments:PaymentTranche[]=[
+    {runId:'r1',sequence:1,amount:'4000000000000000',paidDate:'2026-12-05',reference:'UNC-01',note:'Đợt 1',
+      actorId:'u1',actorEmail:'kt@example.invalid',workRole:'Accountant',createdAt:'2026-12-05T03:00:00Z'},
+    {runId:'r4',sequence:1,amount:'200000',paidDate:'2026-11-20',reference:'PC-99',note:null,
+      actorId:'u1',actorEmail:'kt@example.invalid',workRole:'Owner',createdAt:'2026-11-20T05:00:00Z'},
+    {runId:'other-run',sequence:1,amount:'999',paidDate:'2026-12-01',reference:'IGNORE',note:null,
+      actorId:'u1',actorEmail:'kt@example.invalid',workRole:'Owner',createdAt:'2026-12-01T00:00:00Z'}
+  ]
+  const book=payableReport([basePayable,dueToday,noDue,settledLate],payments,today,'Công ty thử','Tất cả kỳ công nợ')
+  const opened=new ExcelJS.Workbook()
+  await opened.xlsx.load(await book.xlsx.writeBuffer())
+  assert.deepEqual(opened.worksheets.map(s=>s.name),['Tổng quan công nợ','Tổng hợp nhà thầu','Chi tiết công nợ','Lịch sử thanh toán'])
+  const overview=opened.getWorksheet('Tổng quan công nợ')!
+  assert.equal(overview.getCell('B12').value,'9007199255740993')
+  assert.equal(overview.getCell('B15').value,'5007199254740993')
+  assert.equal(opened.getWorksheet('Tổng hợp nhà thầu')!.rowCount,4)
+  assert.equal(opened.getWorksheet('Chi tiết công nợ')!.getCell('I2').value,7)
+  const hist=opened.getWorksheet('Lịch sử thanh toán')!
+  assert.equal(hist.rowCount,3)
+  assert.equal(hist.getCell('H2').value,'UNC-01')
 })
