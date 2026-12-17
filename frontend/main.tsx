@@ -1,11 +1,12 @@
 /// <reference types="vite/client" />
 import React, {useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Layers,Download,FileSpreadsheet,ArrowRight,LogOut,FlaskConical,RotateCcw,Search,UploadCloud} from 'lucide-react'
+import {Layers,Download,FileSpreadsheet,ArrowRight,LogOut,FlaskConical,RotateCcw,Search,UploadCloud,TriangleAlert} from 'lucide-react'
 import {summarize,filterRows,compare,entries,extraText,samples,statuses,suggest,type Sheet,type Result} from './check.ts'
 import './style.css'
 import {Contracts,PriceNotice,PriceReview} from './Contracts.tsx'
-import {effective,templateHeaders} from './pricing.ts'
+import {effective,monthLabel,templateHeaders} from './pricing.ts'
+import {checkPeriod,compactRows,inspectPayload} from './preflight.ts'
 import {Admin} from './Admin.tsx'
 import {Approvals} from './Approvals.tsx'
 import {latestRuns,roleNames} from './approval.ts'
@@ -78,6 +79,14 @@ function App({account,logout}:{account:Account,logout:()=>void}){
     })
   }
   function run(list:(Source|null)[],sample=false){
+    if(!sample){
+      const confirmItems=periodCheck.warnings.filter(w=>w.confirm)
+      if(confirmItems.length>0){
+        const chosen=period?monthLabel(period+'-01'):''
+        const details=confirmItems.map(w=>'• '+w.message).join('\n')
+        if(!window.confirm(details+'\n\nVẫn tiếp tục đối soát và lưu vào kỳ '+chosen+'?')) return
+      }
+    }
     reset(list)
     void task(async()=>{
       const [factory,items]=list.map(f=>entries(f!.sheet,f!.map))
@@ -87,7 +96,7 @@ function App({account,logout}:{account:Account,logout:()=>void}){
         if(!vendorId || !period) throw Error('Chọn nhà thầu và kỳ đối soát trước khi lưu.')
         const expected=contract?.contractId??'00000000-0000-0000-0000-000000000000'
         const saved=await request<{runId:string,version:number,review:Review|null}>('reconciliations?vendorId='+vendorId+
-          '&month='+period+'-01&expectedContractId='+expected,{factory,vendor:items})
+          '&month='+period+'-01&expectedContractId='+expected,{factory:compactRows(factory),vendor:compactRows(items)},{compress:true})
         setVersion(saved.version);setReview(saved.review);setRunId(saved.runId)
       }
       setResult(compare(factory,items));setView(1)
@@ -120,6 +129,19 @@ function App({account,logout}:{account:Account,logout:()=>void}){
     setVendorId('');setVendor('Nhà thầu mẫu');setPeriod('2026-12');run(samples.map(source),true)
   }
   const demoFiles=files.some(f=>f && samples.includes(f.sheet))
+  const periodCheck=React.useMemo(
+    ()=>demoFiles?{warnings:[],suggestedPeriod:null,detected:[[],[]] as [string[],string[]]}
+      :checkPeriod({period,files:files.map(f=>f?.sheet??null),contracts:catalog.contracts,vendorId,existingRun:current}),
+    [demoFiles,period,files,catalog.contracts,vendorId,current]
+  )
+  const payloadStatus=React.useMemo(()=>{
+    if(demoFiles || !ready) return null
+    try{
+      const [factory,items]=files.map(f=>entries(f!.sheet,f!.map))
+      return inspectPayload(factory,items)
+    }catch{return null}
+  },[demoFiles,ready,files])
+  const payloadBlocked=payloadStatus?.level==='blocked'
   const titles=['Đối soát chi phí lao động','Tổng quan kỳ đối soát','Chi tiết theo nhân viên']
   return <>
     <header><div className="bar"><div className="brand"><Layers/>VendorCheck</div>
@@ -180,6 +202,21 @@ function App({account,logout}:{account:Account,logout:()=>void}){
         <button className="link" disabled={busy} onClick={()=>showApproval(current.runId)}>Xem phê duyệt</button>
       </aside>}
       {vendorId&&period&&!demoFiles&&<PriceNotice contract={contract}/>}
+      {!demoFiles&&periodCheck.warnings.length>0&&<section className="preflight-card" role="status" aria-label="Cảnh báo kỳ đối soát">
+        <div className="preflight-head">
+          <strong><TriangleAlert aria-hidden="true"/>Kiểm tra kỳ đối soát trước khi lưu</strong>
+          {periodCheck.suggestedPeriod&&<button type="button" className="link" disabled={busy}
+            onClick={()=>{reset(files);setPeriod(periodCheck.suggestedPeriod!)}}>
+            Đổi sang kỳ {monthLabel(periodCheck.suggestedPeriod+'-01')}
+          </button>}
+        </div>
+        <ul>{periodCheck.warnings.map((w,i)=><li key={w.code+'-'+i} className={w.severity}>{w.message}</li>)}</ul>
+      </section>}
+      {!demoFiles&&payloadStatus&&payloadStatus.level!=='ok'&&(
+        payloadBlocked
+          ?<aside role="alert" style={{marginTop:12}}>{payloadStatus.message}</aside>
+          :<p className="preflight-size" role="status"><TriangleAlert aria-hidden="true"/>{payloadStatus.message}</p>
+      )}
       <p style={{marginTop:12}}>{demoFiles?'Dữ liệu mẫu không được lưu.':'Khi đối soát, hệ thống lưu mã nhân viên, giờ công, OT, số tiền và kết quả theo kỳ. Quản trị viên cần ghi lý do để xem chi tiết. Sau khi hết hạn, dữ liệu được giữ tối thiểu 90 ngày và chỉ xóa khi quản trị viên duyệt.'}</p>
       <div className="grid">{labels.map((label,i)=>{
         const f=files[i],sample=samples[i]
@@ -207,7 +244,7 @@ function App({account,logout}:{account:Account,logout:()=>void}){
       })}</div>
       <section className="actions"><p>Sheet đầu tiên · Tiêu đề dòng 1 · Mỗi mã một dòng tổng hợp</p>
         <div className="buttons"><button disabled={busy} onClick={()=>{setVendorId('');setVendor('');setPeriod('');reset([null,null])}}><RotateCcw/>Làm mới</button>
-        <button className="primary" disabled={busy||!ready||locked} onClick={()=>run(files,demoFiles)}>{busy?'Đang xử lý…':demoFiles?'Đối soát mẫu':'Đối soát và lưu'}<ArrowRight/></button></div>
+        <button className="primary" disabled={busy||!ready||locked||payloadBlocked} onClick={()=>run(files,demoFiles)}>{busy?'Đang xử lý…':demoFiles?'Đối soát mẫu':'Đối soát và lưu'}<ArrowRight/></button></div>
       </section>
       <article className="guide"><h2>Chuẩn bị bảng dữ liệu</h2>
         <p>1. Dùng cùng mã nhân viên ở cả hai file. Lưu mã dạng văn bản để giữ số 0 đầu.</p>

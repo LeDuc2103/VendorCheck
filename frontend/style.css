@@ -84,6 +84,14 @@ nav [aria-current]{background:#205065;color:#fff}
 .detail{background:#eff7f6;white-space:normal}
 .detail section{margin:10px 0}
 .detail p{margin:4px 0}
+.preflight-card{margin-top:12px;background:#fff7e8;border:1px solid #f0c987;border-radius:10px;padding:12px 16px;color:#7a3e0d}
+.preflight-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.preflight-head strong{display:flex;align-items:center;gap:8px;color:#7a3e0d}
+.preflight-head svg,.preflight-size svg{width:17px;height:17px;flex-shrink:0}
+.preflight-card ul{margin:8px 0 0;padding-left:18px}
+.preflight-card li{margin:4px 0}
+.preflight-card li.info{color:#2f5066}
+.preflight-size{margin-top:12px;display:flex;align-items:center;gap:8px;background:#fff7e8;border:1px solid #f0c987;border-radius:10px;padding:10px 14px;color:#7a3e0d}
 @media(max-width:800px){
  .bar{flex-wrap:wrap;height:auto;padding:12px 0}
  nav{order:3;width:100%;gap:2px}

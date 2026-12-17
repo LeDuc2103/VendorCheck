@@ -3,7 +3,7 @@ export const extraFields=['Giờ ngày lễ','Giờ ca đêm','Đơn giá thư�
 export const rateKeys=['regularRate','otRate','holidayRate','nightRate'] as const
 export type HoursAndRates={holiday?:number,night?:number} & Partial<Record<typeof rateKeys[number],number|null>>
 export type Entry = HoursAndRates & {id:string,hours:number,ot:number,amount:number|null,row:number}
-export type Sheet = { name:string, headers:string[], rows:{row:number, cells:unknown[]}[] }
+export type Sheet = { name:string, headers:string[], rows:{row:number, cells:unknown[]}[], sheetTitle?:string, periodHints?:string[] }
 export const statuses = ['Khớp','Chênh lệch','Thiếu bảng công','Thiếu bảng kê','Trùng mã']
 export const aliases = [
   ['manhanvien','manv','msnv','employeeid'],

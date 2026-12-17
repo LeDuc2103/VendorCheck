@@ -8,6 +8,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {summarize,filterRows,samples,entries,compare,suggest,fields} from '../frontend/check.ts'
 import {read,workbook,report} from '../frontend/excel.ts'
+import {checkPeriod,compactRows,encodeUploadBody,extractPeriodsFromText,inspectPayload,CLOUD_SAFE_WIRE_LIMIT,MAX_DECOMPRESSED_LIMIT} from '../frontend/preflight.ts'
 
 test('chỉ hiện thao tác đúng vai trò và phiên mới nhất, tiền nguyên chính xác',()=>{
   const previous={vendorId:'v',month:'2026-12',version:4}
@@ -336,4 +337,91 @@ test('công nợ tính đúng quá hạn, thanh toán từng phần, số nguyê
   const hist=opened.getWorksheet('Lịch sử thanh toán')!
   assert.equal(hist.rowCount,3)
   assert.equal(hist.getCell('H2').value,'UNC-01')
+})
+
+test('cảnh báo sai kỳ đối soát từ tên tệp, tên sheet, cột kỳ và kiểm tra ngày hiện tại',async()=>{
+  assert.deepEqual(extractPeriodsFromText('Bang-cong-T11-2026.xlsx'),['2026-11'])
+  assert.deepEqual(extractPeriodsFromText('BangKe_Tháng 9/2026.xlsx'),['2026-09'])
+  assert.deepEqual(extractPeriodsFromText('BC_202611.xlsx'),['2026-11'])
+  assert.deepEqual(extractPeriodsFromText('Bang-ke-11_2026.xlsx'),['2026-11'])
+  // Full export dates (DD-MM-YYYY or YYYY-MM-DD) must not trigger false period guesses.
+  assert.deepEqual(extractPeriodsFromText('Export_05-12-2026.xlsx'),[])
+  assert.deepEqual(extractPeriodsFromText('Report_2026-12-17.xlsx'),[])
+
+  // Real Excel workbook with worksheet title & period column
+  const wb=new ExcelJS.Workbook()
+  const ws=wb.addWorksheet('T11-2026')
+  ws.addRow(['Mã nhân viên','Giờ thường','Giờ tăng ca','Thành tiền (đ)','Kỳ đối soát'])
+  ws.addRow(['NV01',160,8,7000000,'11/2026'])
+  const parsed=await read('Bang-cong.xlsx',await wb.xlsx.writeBuffer() as ArrayBuffer)
+  assert.equal(parsed.sheetTitle,'T11-2026')
+  assert.deepEqual(parsed.periodHints,['2026-11'])
+
+  const sameOther=checkPeriod({
+    period:'2026-12',todayMonth:'2026-12',
+    files:[parsed,{name:'Bang-ke-11-2026.xlsx',headers:fields,rows:[]}]
+  })
+  assert.equal(sameOther.suggestedPeriod,'2026-11')
+  assert.ok(sameOther.warnings.some(w=>w.code==='file_period_mismatch'&&w.confirm))
+
+  const conflict=checkPeriod({
+    period:'2026-12',todayMonth:'2026-12',
+    files:[{name:'Bang-cong-T11-2026.xlsx',headers:fields,rows:[]},{name:'Bang-ke-T12-2026.xlsx',headers:fields,rows:[]}]
+  })
+  assert.ok(conflict.warnings.some(w=>w.code==='files_period_conflict'&&w.confirm))
+  assert.equal(conflict.suggestedPeriod,null)
+
+  const futureAndContract=checkPeriod({
+    period:'2027-01',todayMonth:'2026-12',vendorId:'v1',
+    files:[{name:'Bang-cong.xlsx',headers:fields,rows:[]},null],
+    contracts:[{contractId:'c1',vendorId:'v1',code:'HD-2026',startMonth:'2026-01-01',endMonth:'2026-12-01',
+      regularRate:30000,otRate:45000,holidayRate:90000,nightRate:10000,isArchived:false}]
+  })
+  assert.ok(futureAndContract.warnings.some(w=>w.code==='future_period'&&w.confirm))
+  assert.ok(futureAndContract.warnings.some(w=>w.code==='outside_contract_range'&&!w.confirm))
+
+  const oldRun=checkPeriod({
+    period:'2024-11',todayMonth:'2026-12',
+    files:[null,null],
+    existingRun:{runId:'r1',vendorId:'v1',vendor:'A',code:'V1',month:'2024-11-01',version:1,state:'Returned',
+      createdAt:'2026-12-01T00:00:00Z',matched:1,changed:0,duplicate:0,missingFactory:0,missingVendor:0,net:'0'}
+  })
+  assert.ok(oldRun.warnings.some(w=>w.code==='old_period'&&w.confirm))
+  assert.ok(oldRun.warnings.some(w=>w.code==='existing_open_run'&&!w.confirm))
+
+  const clean=checkPeriod({
+    period:'2026-12',todayMonth:'2026-12',
+    files:[{name:'Bang-cong-T12-2026.xlsx',headers:fields,rows:[]},{name:'Bang-ke-2026-12.xlsx',headers:fields,rows:[]}]
+  })
+  assert.deepEqual(clean.warnings,[])
+})
+
+test('nén gzip dữ liệu 10.000 dòng mã dài dưới ngưỡng 4,5 MB cloud và chặn vượt 10 MB',async()=>{
+  const pad='X'.repeat(118)
+  const factoryZero=Array.from({length:1},()=>({id:'NV1',hours:8,ot:0,holiday:0,night:0,amount:100000,row:2}))
+  const compact=compactRows(factoryZero)
+  assert.equal('holiday' in compact[0],false)
+  assert.equal('night' in compact[0],false)
+  assert.equal(compact[0].amount,100000)
+
+  const factory=Array.from({length:10000},(_,i)=>({
+    id:`NV${String(i).padStart(6,'0')}${pad}`,hours:176,ot:12,holiday:8,night:4,amount:8200000,row:i+2
+  }))
+  const vendor=factory.map(r=>({...r,regularRate:30000,otRate:45000,holidayRate:90000,nightRate:10000}))
+
+  const status=inspectPayload(factory,vendor)
+  assert.ok(status.rawBytes>=CLOUD_SAFE_WIRE_LIMIT, `Expected rawBytes >= 4.4MB, got ${status.rawBytes}`)
+  assert.equal(status.level,'large')
+
+  const encoded=await encodeUploadBody({factory:compactRows(factory),vendor:compactRows(vendor)},true)
+  assert.equal(encoded.compressed,true)
+  assert.ok(encoded.wireBytes<500_000,`Expected gzipped wireBytes < 500KB, got ${encoded.wireBytes}`)
+
+  // Oversized payload > 10 MB raw must be blocked before fetch
+  const hugeId='Z'.repeat(600)
+  const huge=Array.from({length:10000},(_,i)=>({id:`${i}-${hugeId}`,hours:8,ot:0,amount:100000,row:i+2}))
+  const blockedStatus=inspectPayload(huge,huge)
+  assert.ok(blockedStatus.rawBytes>MAX_DECOMPRESSED_LIMIT)
+  assert.equal(blockedStatus.level,'blocked')
+  await assert.rejects(()=>encodeUploadBody({factory:compactRows(huge),vendor:compactRows(huge)},true),/vượt giới hạn tối đa/)
 })

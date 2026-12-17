@@ -40,6 +40,7 @@ builder.WebHost.ConfigureKestrel(server =>
     server.AddServerHeader = false;
 });
 builder.Services.AddProblemDetails();
+builder.Services.AddRequestDecompression();
 builder.Services.AddDbContext<VendorCheckDbContext>(options => options.UseNpgsql(LocalDatabase.Connection()));
 builder.Services.AddScoped<ReconciliationService>();
 builder.Services.AddScoped<AuthService>();
@@ -170,6 +171,39 @@ app.Use(async (context, next) =>
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    var hasEncoding = context.Request.Headers.ContainsKey("Content-Encoding");
+    try { await next(); }
+    catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+    {
+        if (!context.Response.HasStarted)
+            await Results.Problem(
+                title: "Dữ liệu quá lớn",
+                detail: "Dữ liệu đối soát vượt giới hạn dung lượng cho phép.",
+                statusCode: StatusCodes.Status413PayloadTooLarge).ExecuteAsync(context);
+    }
+    catch (Exception ex) when (hasEncoding && (ex is InvalidDataException || ex.InnerException is InvalidDataException))
+    {
+        if (!context.Response.HasStarted)
+            await Results.Problem(
+                title: "Dữ liệu nén không hợp lệ",
+                detail: "Không thể giải nén dữ liệu gửi lên.",
+                statusCode: StatusCodes.Status400BadRequest).ExecuteAsync(context);
+    }
+    catch (Exception ex) when (hasEncoding &&
+        (ex is InvalidOperationException || ex.InnerException is InvalidOperationException) &&
+        ((ex.Message + " " + ex.InnerException?.Message).Contains("size", StringComparison.OrdinalIgnoreCase) ||
+         (ex.Message + " " + ex.InnerException?.Message).Contains("limit", StringComparison.OrdinalIgnoreCase)))
+    {
+        if (!context.Response.HasStarted)
+            await Results.Problem(
+                title: "Dữ liệu quá lớn",
+                detail: "Dữ liệu đối soát sau giải nén vượt giới hạn dung lượng cho phép.",
+                statusCode: StatusCodes.Status413PayloadTooLarge).ExecuteAsync(context);
+    }
+});
+app.UseRequestDecompression();
 app.MapControllers();
 app.MapFallback(() => Results.NotFound()).AllowAnonymous();
 

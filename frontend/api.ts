@@ -1,6 +1,7 @@
 import type {ApprovalEntry,ApprovalState} from './approval.ts'
 import type {PayableItem,PaymentTranche} from './payables.ts'
 import {compare, type Entry,type HoursAndRates} from './check.ts'
+import {encodeUploadBody} from './preflight.ts'
 
 export type OtpMethod={channel:'email'|'sms',destination:string}
 export type OtpSent=OtpMethod & {challengeId:string,retryAfter:number}
@@ -24,13 +25,25 @@ export function fromHistory(rows:SavedRow[]){
   return compare(side('factory'),side('vendor'))
 }
 
-export async function request<T>(path:string,data?:object):Promise<T>{
+export async function request<T>(path:string,data?:object,options?:{compress?:boolean}):Promise<T>{
+  const headers:Record<string,string>={'Content-Type':'application/json','X-VendorCheck':'1'}
+  let body:BodyInit|undefined
+  if(data!==undefined){
+    if(options?.compress){
+      const encoded=await encodeUploadBody(data,true)
+      body=encoded.body as BodyInit
+      if(encoded.compressed) headers['Content-Encoding']='gzip'
+    }else{
+      body=JSON.stringify(data)
+    }
+  }
   const result=await fetch('/api/v1/'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',
-    headers:{'Content-Type':'application/json','X-VendorCheck':'1'},body:JSON.stringify(data),signal:AbortSignal.timeout(60000)})
+    headers,body,signal:AbortSignal.timeout(60000)})
   if(!result.ok){
     if(result.status===401) window.dispatchEvent(new Event('focus'))
     const errors:Record<number,string>={400:'Vui lòng kiểm tra lại dữ liệu đã nhập.',401:'Phiên đã kết thúc. Hãy đăng nhập lại.',
       403:'Bạn không có quyền thực hiện thao tác này.',404:'Không tìm thấy dữ liệu hoặc nhà thầu đã ngừng hoạt động.',
+      413:'Dữ liệu gửi lên vượt giới hạn dung lượng của máy chủ (tối đa 4,5 MB trên cloud). Hãy rút gọn mã nhân viên, bỏ cột tùy chọn không dùng hoặc tách nhỏ tệp.',
       422:'Gói đã đạt giới hạn. Hãy ngừng một mục đang hoạt động hoặc nâng gói.',
       429:'Bạn đã thao tác quá nhiều lần. Hãy thử lại sau '+(Number(result.headers.get('Retry-After'))||60)+' giây.',
       502:'Chưa gửi được OTP. Kiểm tra dịch vụ gửi rồi thử lại.',

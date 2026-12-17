@@ -4,6 +4,7 @@ import type {Review} from './api.ts'
 import {roleNames} from './approval.ts'
 import {analyzePayables,dueLabel,formatDate,payableStatusNames,type PayableItem,type PaymentTranche} from './payables.ts'
 import {monthLabel,rateLabel,reviewedRows} from './pricing.ts'
+import {extractPeriodFromCell,isPeriodHeader} from './preflight.ts'
 import { summarize, statuses, extraFields,extraValues,type Result, type Sheet } from './check.ts'
 
 export async function read(name:string,bytes:ArrayBuffer):Promise<Sheet>{
@@ -15,11 +16,21 @@ export async function read(name:string,bytes:ArrayBuffer):Promise<Sheet>{
     throw Error('Sheet đầu cần tối đa 10.000 dòng dữ liệu và 80 cột.')
   const headers=Array.from({length:sheet.columnCount},(_,i)=>sheet.getRow(1).getCell(i+1).text.trim())
   if(!headers.some(Boolean)) throw Error('Dòng 1 phải là tiêu đề.')
+  const periodCols=headers.flatMap((h,i)=>isPeriodHeader(h)?[i]:[])
+  const hintSet=new Set<string>()
   const rows:Sheet['rows']=[]
   sheet.eachRow((line,row)=>{
-    if(row>1) rows.push({row,cells:(line.values as unknown[]).slice(1)})
+    if(row>1){
+      const cells=(line.values as unknown[]).slice(1)
+      rows.push({row,cells})
+      for(const col of periodCols){
+        const p=extractPeriodFromCell(cells[col])
+        if(p)hintSet.add(p)
+      }
+    }
   })
-  return {name,headers,rows}
+  const periodHints=hintSet.size>0?[...hintSet].sort():undefined
+  return {name,headers,rows,sheetTitle:sheet.name,periodHints}
 }
 
 function addSheet(book:ExcelJS.Workbook,title:string,headers:string[],rows:unknown[][]){

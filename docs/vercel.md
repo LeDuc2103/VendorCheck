@@ -54,4 +54,4 @@ Sau khi cấu hình biến OTP email trên Vercel, mở trang Vercel bằng `adm
 ## Lưu ý vận hành
 
 - Không đưa dữ liệu nhân sự thật lên môi trường thử khi chưa bật 2FA cho tài khoản Vercel, cấu hình kênh OTP dự phòng, diễn tập `-VerifyRestore` định kỳ và rà soát chính sách lưu giữ.
-- Giới hạn thân yêu cầu (request body) của Vercel Functions là **4,5 MB**. Các tệp Excel được đọc ngay trên trình duyệt, chỉ gửi JSON dòng đã chuẩn hóa lên API.
+- Giới hạn thân yêu cầu (request body) của Vercel Functions là **4,5 MB**. Các tệp Excel được đọc ngay trên trình duyệt, chỉ gửi JSON dòng đã rút gọn lên API; khi dữ liệu lưu ≥ 256 KB, trình duyệt tự nén `Content-Encoding: gzip` (và kiểm tra dung lượng sau nén dưới 4,4 MB trước khi gửi). Backend chỉ giải nén sau khi xác thực/phân quyền và giới hạn tối đa **10 MB** sau giải nén (chống nén phình bằng mã `413`).

@@ -1,5 +1,6 @@
 import {mockDelivery} from './mock-delivery.ts'
 import {execFileSync} from 'node:child_process'
+import {gzipSync} from 'node:zlib'
 import {test, before, after} from 'node:test'
 import assert from 'node:assert/strict'
 import {samples,entries,suggest,compare,summarize} from '../frontend/check.ts'
@@ -842,4 +843,48 @@ test('khôi phục mật khẩu admin qua CLI thu hồi phiên cũ, ép đổi m
   admin=await login(adminEmail,recovery,rotated,200,'sms')
   const state=await (await request('admin',admin)).json()
   assert.ok(state.events.some((e:any)=>e.action==='Khôi phục mật khẩu quản trị' && e.reason==='CLI khôi phục quản trị'))
+})
+
+test('lưu 10.000 cặp mã dài nén gzip thành công và chặn nén lỗi hoặc vượt 10 MB bằng 400/413',async()=>{
+  const gzVendor=(await post(companyPath()+'/vendors',{code:'VGZ',name:'Gzip Vendor'})).vendorId
+  const pad='K'.repeat(118)
+  const factory=Array.from({length:10000},(_,i)=>({
+    id:`NV${String(i).padStart(6,'0')}${pad}`,hours:160,ot:8,holiday:8,night:4,amount:7000000,row:i+2
+  }))
+  const vendorRows=factory.map(r=>({...r,regularRate:30000,otRate:45000,holidayRate:90000,nightRate:10000}))
+  const rawJson=JSON.stringify({factory,vendor:vendorRows})
+  assert.ok(Buffer.byteLength(rawJson)>4_500_000,'Raw payload should exceed 4.5MB cloud limit')
+  const gz=gzipSync(rawJson)
+  assert.ok(gz.byteLength<500_000,'Gzipped payload should fit well below 4.5MB')
+
+  const saveUrl=api+'/v1/reconciliations?vendorId='+gzVendor+'&month=2026-08-01'
+  const ok=await fetch(saveUrl,{
+    method:'POST',
+    headers:{...headers(),Cookie:cookie,'Content-Encoding':'gzip'},
+    body:gz,
+    signal:AbortSignal.timeout(30000)
+  })
+  assert.equal(ok.status,200,'Gzipped 10,000-row save should succeed')
+  const saved=await ok.json()
+  assert.equal(saved.summary.paired,10000)
+
+  // Corrupt gzip body returns 400, never 500
+  const badGz=await fetch(api+'/v1/reconciliations/preview',{
+    method:'POST',
+    headers:{...headers(),Cookie:cookie,'Content-Encoding':'gzip'},
+    body:Buffer.from('not-a-valid-gzip-payload'),
+    signal:AbortSignal.timeout(10000)
+  })
+  assert.equal(badGz.status,400)
+
+  // Decompressed payload > 10 MB (gzip bomb guard) returns 413, never 500
+  const bomb=gzipSync(Buffer.alloc(10_500_000, 0x20))
+  assert.ok(bomb.byteLength<50_000)
+  const tooLarge=await fetch(api+'/v1/reconciliations/preview',{
+    method:'POST',
+    headers:{...headers(),Cookie:cookie,'Content-Encoding':'gzip'},
+    body:bomb,
+    signal:AbortSignal.timeout(10000)
+  })
+  assert.equal(tooLarge.status,413)
 })

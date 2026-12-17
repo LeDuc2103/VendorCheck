@@ -49,6 +49,7 @@ public sealed class ReconciliationsController(ReconciliationService service, Ven
     }
 
     [HttpPost("preview")]
+    [RequestSizeLimit(10_000_000)]
     public IActionResult Preview(PreviewRequest input)
     {
         if (!WorkRoles.CanPrepare(AuthController.Current(User).WorkRole)) return Forbid();
@@ -57,6 +58,7 @@ public sealed class ReconciliationsController(ReconciliationService service, Ven
     }
 
     [HttpPost]
+    [RequestSizeLimit(10_000_000)]
     public async Task<IActionResult> Save([FromQuery] Guid vendorId, [FromQuery] DateOnly month, PreviewRequest input,
         [FromQuery] Guid? expectedContractId = null)
     {
