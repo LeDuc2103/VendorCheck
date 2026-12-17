@@ -106,10 +106,11 @@ public sealed class OtpService(OtpConfiguration configuration, ILogger<OtpServic
         catch (Exception e) when (e is SmtpException or HttpRequestException or OperationCanceledException
             or IOException or System.Net.Sockets.SocketException or System.Security.Authentication.AuthenticationException)
         {
-            logger.LogWarning("OTP delivery failed via {Channel}: {Type} ({Status}) {Message}",
-                channel, e.GetType().Name,
-                e is SmtpException smtp ? smtp.StatusCode.ToString() : "-",
-                e.Message);
+            var meta = channel == "email" && settings.Email is { } g
+                ? $"appPass16={g.AppPassword.Length == 16}"
+                : "-";
+            logger.LogWarning("OTP delivery failed via {Channel} ({Meta}): {Error}",
+                channel, meta, DescribeError(e));
             return new(502, RetryAfter: 60);
         }
 
@@ -328,6 +329,22 @@ public sealed class OtpService(OtpConfiguration configuration, ILogger<OtpServic
         }
         await tx.CommitAsync();
         return true;
+    }
+
+    private static string DescribeError(Exception error)
+    {
+        var parts = new List<string>();
+        for (Exception? cur = error; cur != null && parts.Count < 5; cur = cur.InnerException)
+        {
+            var detail = cur switch
+            {
+                SmtpException smtp => $"{cur.GetType().Name}({smtp.StatusCode}): {cur.Message}",
+                System.Net.Sockets.SocketException sock => $"{cur.GetType().Name}({sock.SocketErrorCode}): {cur.Message}",
+                _ => $"{cur.GetType().Name}: {cur.Message}"
+            };
+            parts.Add(detail);
+        }
+        return string.Join(" -> ", parts);
     }
 
     private static async Task Mail(Gmail config, string to, string message, CancellationToken token)

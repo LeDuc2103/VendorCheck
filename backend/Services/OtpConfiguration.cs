@@ -42,22 +42,28 @@ public sealed class OtpConfiguration(IDataProtectionProvider provider)
         return JsonSerializer.Deserialize<OtpSettings>(json) ?? throw new JsonException();
     }
 
+    private static string? CleanEnv(string name) =>
+        Environment.GetEnvironmentVariable(name)?.Trim().Trim('"', '\'').Trim();
+
     private static OtpSettings ReadFromEnvironment()
     {
         Gmail? email = null;
-        var sender = Environment.GetEnvironmentVariable("VC_GMAIL_SENDER")?.Trim();
-        var appPassword = Environment.GetEnvironmentVariable("VC_GMAIL_APP_PASSWORD")?.Replace(" ", "").Trim();
-        var adminEmail = Environment.GetEnvironmentVariable("VC_ADMIN_EMAIL")?.Trim();
+        var sender = CleanEnv("VC_GMAIL_SENDER");
+        var appPasswordRaw = CleanEnv("VC_GMAIL_APP_PASSWORD");
+        var appPassword = string.IsNullOrEmpty(appPasswordRaw)
+            ? null
+            : Regex.Replace(appPasswordRaw, @"\s+", "");
+        var adminEmail = CleanEnv("VC_ADMIN_EMAIL");
         if (string.IsNullOrEmpty(adminEmail)) adminEmail = sender;
         if (!string.IsNullOrEmpty(sender) && !string.IsNullOrEmpty(appPassword) &&
             !string.IsNullOrEmpty(adminEmail) && CanReceiveMail(sender) && CanReceiveMail(adminEmail))
             email = new(sender, appPassword, adminEmail);
 
         Twilio? sms = null;
-        var sid = Environment.GetEnvironmentVariable("VC_TWILIO_ACCOUNT_SID")?.Trim();
-        var token = Environment.GetEnvironmentVariable("VC_TWILIO_AUTH_TOKEN")?.Trim();
-        var from = Environment.GetEnvironmentVariable("VC_TWILIO_FROM")?.Trim();
-        var adminPhoneRaw = Environment.GetEnvironmentVariable("VC_ADMIN_PHONE")?.Trim();
+        var sid = CleanEnv("VC_TWILIO_ACCOUNT_SID");
+        var token = CleanEnv("VC_TWILIO_AUTH_TOKEN");
+        var from = CleanEnv("VC_TWILIO_FROM");
+        var adminPhoneRaw = CleanEnv("VC_ADMIN_PHONE");
         var adminPhone = string.IsNullOrEmpty(adminPhoneRaw) ? null : NormalizePhone(adminPhoneRaw);
         if (!string.IsNullOrEmpty(sid) && !string.IsNullOrEmpty(token) &&
             !string.IsNullOrEmpty(from) && adminPhone != null)
