@@ -15,7 +15,7 @@ public sealed record OtpScope(Guid UserId, int Revision, Guid TenantId, int Tena
 public sealed record OtpSent(string ChallengeId, string Channel, string Destination, int RetryAfter);
 public sealed record OtpResult(int Status, OtpSent? Challenge = null, int RetryAfter = 0);
 
-public sealed class OtpService(OtpConfiguration configuration)
+public sealed class OtpService(OtpConfiguration configuration, ILogger<OtpService> logger)
 {
     private sealed record Route(string Channel, string Address, string Hint);
     private sealed record Pending(OtpScope Scope, Route Route, string Id, byte[] Digest,
@@ -106,6 +106,10 @@ public sealed class OtpService(OtpConfiguration configuration)
         catch (Exception e) when (e is SmtpException or HttpRequestException or OperationCanceledException
             or IOException or System.Net.Sockets.SocketException or System.Security.Authentication.AuthenticationException)
         {
+            logger.LogWarning("OTP delivery failed via {Channel}: {Type} ({Status}) {Message}",
+                channel, e.GetType().Name,
+                e is SmtpException smtp ? smtp.StatusCode.ToString() : "-",
+                e.Message);
             return new(502, RetryAfter: 60);
         }
 
@@ -332,6 +336,8 @@ public sealed class OtpService(OtpConfiguration configuration)
         using var client = new SmtpClient(live ? "smtp.gmail.com" : "127.0.0.1", live ? 587 : 5192)
         {
             EnableSsl = true,
+            DeliveryMethod = SmtpDeliveryMethod.Network,
+            UseDefaultCredentials = false,
             Credentials = new NetworkCredential(config.Sender, config.AppPassword)
         };
         using var mail = new MailMessage(config.Sender, to, "VendorCheck - Ma xac thuc", message)
