@@ -3,6 +3,15 @@
 .payables article,.admin .payables article{margin:0;min-width:0;padding:19px 21px}
 .payables .line{flex-wrap:wrap;gap:12px}
 .payables .line>div{min-width:0;overflow-wrap:anywhere}
+.payables .reminder-settings{padding:0 20px;overflow-wrap:anywhere}
+.payables .reminder-heading{display:flex;align-items:center;gap:10px;width:100%;text-align:left;white-space:normal;border:0;padding:14px 0;background:none;color:#173e61}
+.reminder-heading svg{width:18px;height:18px;flex-shrink:0;color:#007863}
+.reminder-heading svg:last-child{margin-left:auto}
+.reminder-heading[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.reminder-settings p{margin:0 0 12px;font-size:14px}
+.reminder-settings .buttons{margin:12px 0 16px;flex-wrap:wrap}
+.reminder-summary{display:flex;gap:8px 20px;flex-wrap:wrap;align-items:center;background:#f4f8fa;color:#354e63;border-radius:8px;padding:12px 14px;font-size:14px;margin:12px 0}
+.reminder-summary b{color:#00755f;margin-left:4px}
 .payables h2 svg,.payable-banner svg{width:19px;height:19px;color:#007863;flex-shrink:0}
 .payables input,.payables select{min-width:0;width:100%;min-height:42px;padding:8px 11px;margin:0;border:1px solid #cbd8e0;border-radius:8px;background:#fff;font-weight:400}
 .payables input:focus-visible,.payables select:focus-visible,.payables button:focus-visible,.payable-table-wrap:focus-visible{outline:2px solid #007863;outline-offset:2px}
@@ -104,6 +113,7 @@
  .payable-forms{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:720px){
+ .payables article.reminder-settings{padding:0 14px}
  .payable-filters{grid-template-columns:minmax(0,1fr)}
  .payables article,.admin .payables article{padding:14px}
  .payable-card>.line,.payable-card>p{padding:14px}

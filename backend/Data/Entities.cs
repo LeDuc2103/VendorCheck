@@ -36,6 +36,10 @@ public sealed class AppUser
     public int Revision { get; set; }
     public string Role { get; set; } = "Owner";
     public string WorkRole { get; set; } = "Owner";
+    public bool PayableReminders { get; set; }
+    public DateOnly? ReminderAttemptDay { get; set; }
+    public string? ReminderStatus { get; set; }
+    public DateTimeOffset? ReminderSentAt { get; set; }
     public DateTimeOffset CreatedAt { get; private set; }
 }
 

@@ -1,5 +1,5 @@
 import {useEffect,useId,useMemo,useState,type FormEvent} from 'react'
-import {AlertTriangle,CalendarClock,Check,Download,FileCheck2,History,Receipt,RefreshCw,RotateCcw,Wallet,X} from 'lucide-react'
+import {AlertTriangle,CalendarClock,Check,ChevronDown,Download,FileCheck2,History,Mail,Receipt,RefreshCw,RotateCcw,Wallet,X} from 'lucide-react'
 import {request} from './api.ts'
 import type {Account} from './Auth.tsx'
 import {roleNames} from './approval.ts'
@@ -38,6 +38,76 @@ function shareAmount(remaining:bigint,percent:number){
   if(remaining<=1n) return remaining.toString()
   const part=(remaining*BigInt(percent))/100n
   return (part>0n?part:1n).toString()
+}
+
+type ReminderPreferences={
+  enabled:boolean,configured:boolean,local:boolean,today:string,
+  summary:{overdue:number,dueToday:number,upcoming:number,count:number},
+  attemptDay:string|null,status:'Sending'|'Sent'|'Failed'|null,sentAt:string|null
+}
+
+function ReminderSettings({account,disabled,revision,task}:{
+  account:Account,disabled:boolean,revision:number,task:Props['task']
+}){
+  const [state,setState]=useState<ReminderPreferences>()
+  const [open,setOpen]=useState(false)
+  const [message,setMessage]=useState('')
+  const [error,setError]=useState('')
+  const panelId=useId()
+  const route='payables/reminders'
+  useEffect(()=>{
+    let active=true
+    setError('')
+    request<ReminderPreferences>(route).then(result=>{if(active)setState(result)})
+      .catch(()=>{if(active)setError('Chưa tải được cài đặt nhắc hạn. Bấm Tải lại để thử lại.')})
+    return ()=>{active=false}
+  },[revision,account.userId])
+
+  function toggle(){
+    if(!state||disabled)return
+    setMessage('')
+    void task(async()=>{
+      const current=await request<Account>('auth/me')
+      if(current.userId!==account.userId)throw Error('Tài khoản đã thay đổi. Hãy tải lại trang.')
+      const next=await request<ReminderPreferences>(route,{enabled:!state.enabled})
+      setState(next)
+      setMessage(next.enabled?'Đã bật nhắc hạn cho email đăng nhập của bạn.':'Đã tắt nhắc hạn qua email.')
+    })
+  }
+
+  return <article className="reminder-settings">
+    <button type="button" className="reminder-heading" aria-expanded={open} aria-controls={panelId}
+      onClick={()=>setOpen(!open)}>
+      <Mail aria-hidden="true"/><strong>Nhắc hạn qua email</strong>
+      {state&&<span className={'pay-badge '+(state.enabled?'settled':'Unpaid')}>{state.enabled?'Đang bật':'Đang tắt'}</span>}
+      <ChevronDown aria-hidden="true"/>
+    </button>
+    {error&&<p role="alert">{error}</p>}
+    <div id={panelId} hidden={!open}>
+      {!state&&!error&&<p role="status">Đang tải cài đặt…</p>}
+      {state&&<>
+        <p>Nhận tối đa một email mỗi ngày vào khoảng 8 giờ sáng (giờ Việt Nam) tại <strong>{account.email}</strong>.
+          Thư chỉ nêu số kỳ còn phải trả theo từng nhóm hạn.</p>
+        {state.local&&<p>Trên máy này, hãy để VendorCheck chạy trong khung 8–9 giờ sáng để gửi nhắc hạn.</p>}
+        <div className="reminder-summary">
+          <strong>Dự kiến ngày {formatDate(state.today)}</strong>
+          {state.summary.count>0?<><span>Quá hạn <b>{state.summary.overdue}</b></span>
+            <span>Hôm nay <b>{state.summary.dueToday}</b></span>
+            <span>7 ngày tới <b>{state.summary.upcoming}</b></span></>
+            :<span>Chưa có kỳ cần nhắc nên hệ thống sẽ không gửi thư.</span>}
+        </div>
+        {state.sentAt&&<p>Lần gửi thành công gần nhất · {new Date(state.sentAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</p>}
+        {state.status==='Failed'&&<p role="alert">Gửi thư ngày {formatDate(state.attemptDay)} thất bại. Hệ thống sẽ kiểm tra lại vào ngày tiếp theo.</p>}
+        {state.status==='Sending'&&<p>Chưa xác nhận được kết quả gửi ngày {formatDate(state.attemptDay)}. Hệ thống sẽ tránh gửi lặp trong ngày.</p>}
+        {!state.configured&&<p role="alert">Chưa thể gửi nhắc hạn. Hãy liên hệ quản trị viên để kiểm tra kênh email và lịch gửi.</p>}
+        <div className="buttons">
+          <button type="button" className={state.enabled?'':'primary'} disabled={disabled||!!error||(!state.enabled&&!state.configured)}
+            onClick={toggle}>{state.enabled?'Tắt nhắc hạn':'Bật nhắc hạn'}</button>
+          {message&&<span role="status">{message}</span>}
+        </div>
+      </>}
+    </div>
+  </article>
 }
 
 export function Payables({account,adminPath,companyName,userId,initialRunId,disabled,task,refreshCatalog,openRun,openApproval}:Props){
@@ -165,6 +235,8 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
             onClick={()=>setExportOpen(v=>!v)}><Download/>Xuất báo cáo Excel</button>)}
       </div>
     </div>
+
+    {canManageDue&&account&&<ReminderSettings key={account.userId} account={account} revision={revision} disabled={busy} task={task}/>}
 
     {isAdmin&&exportOpen&&data&&data.items.length>0&&<article>
       <form className="payable-export-bar" onSubmit={e=>{

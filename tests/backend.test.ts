@@ -1037,3 +1037,110 @@ test('đảo giao dịch thanh toán ghi sai: tách quyền duyệt, mở lại 
   const events=(await (await request('admin',admin)).json()).events
   assert.ok(events.some((e:any)=>e.tenantId===tid&&e.reason===auditReason&&e.action==='Yêu cầu xuất báo cáo công nợ'))
 })
+
+test('nhắc công nợ qua email theo ngày Việt Nam, đúng người, không gửi trùng',async()=>{
+  const route='payables/reminders'
+  const trigger=(secret?:string,session='')=>fetch(api+'/cron/payable-reminders',{
+    headers:{Cookie:session,...(secret?{Authorization:'Bearer '+secret}:{})},signal:AbortSignal.timeout(20000)
+  })
+  const dispatch=()=>trigger(process.env.CRON_SECRET)
+  const create=async(name:string)=>{
+    const tid=(await post('companies',{name,plan:'Pro',accessUntil:'2099-12-31'})).tenantId
+    const path='companies/'+tid
+    const vid=(await post(path+'/vendors',{code:'PRIVATE',name:'Nhà thầu bí mật'})).vendorId
+    const member=async(workRole:string)=>{
+      const u=await post(path+'/users',{email:crypto.randomUUID()+'@example.invalid',phone,workRole})
+      const session=await login(u.email,u.password,crypto.randomUUID())
+      const preference=async(enabled?:boolean)=>(await request(route,session,enabled===undefined?undefined:{enabled})).json()
+      return {...u,session,preference}
+    }
+    const owner=await member('Owner'), manager=await member('Manager')
+    const today=(await owner.preference()).today
+    const day=(offset:number)=>new Date(Date.parse(today)+offset*86400000).toISOString().slice(0,10)
+    let index=0
+    const add=async(offset?:number)=>{
+      const month='2026-'+String(++index).padStart(2,'0')+'-01'
+      const rows=[{...basic,row:2,amount:123456}]
+      const {runId}=await (await request('reconciliations?vendorId='+vid+'&month='+month,owner.session,
+        {factory:rows,vendor:rows})).json()
+      const review='reconciliations/'+runId+'/approval'
+      await request(review,owner.session,{action:'confirm',from:'Pending',amount:'123456',note:'Chốt kỳ thử nghiệm'})
+      await request(review,manager.session,{action:'approve',from:'Confirmed',dueDate:offset===undefined?undefined:day(offset)})
+      return runId
+    }
+    return {path,owner,manager,today,member,add}
+  }
+  const a=await create('Doanh nghiệp A')
+  const b=await create('Doanh nghiệp B')
+  const acc=await a.member('Accountant')
+  const rec=await a.member('Reconciler')
+  await request(route,admin,undefined,403)
+  await request(route,'',undefined,401)
+  await request(route,rec.session,{enabled:true},403)
+  await request(route,acc.session,{enabled:true,email:a.owner.email},400)
+  await request(route,acc.session,{},400)
+  assert.equal((await trigger(undefined,admin)).status,401)
+  assert.equal((await trigger('wrong',acc.session)).status,401)
+  assert.equal((await a.owner.preference()).enabled,false)
+  assert.equal((await acc.preference(true)).enabled,true)
+  assert.equal((await a.manager.preference(true)).enabled,true)
+  await a.manager.preference(false)
+  await b.owner.preference(true)
+  assert.deepEqual(await (await dispatch()).json(),{sent:0,failed:0})
+  assert.equal((await acc.preference()).attemptDay,null)
+  const overdue=await a.add(-1)
+  await request('payables/'+overdue+'/payments',acc.session,{amount:'1000',reference:'HIDDEN',expectedSequence:0})
+  await a.add(0)
+  await a.add(1)
+  await a.add(7)
+  await a.add(8)
+  await a.add()
+  const paid=await a.add(-2)
+  await request('payables/'+paid+'/payments',acc.session,{amount:'123456',reference:'PAID',expectedSequence:0})
+  await b.add(0)
+  assert.deepEqual((await acc.preference()).summary,{overdue:1,dueToday:1,upcoming:2,count:4})
+  assert.deepEqual((await b.owner.preference()).summary,{overdue:0,dueToday:1,upcoming:0,count:1})
+  const simultaneous=await Promise.all([dispatch(),dispatch()])
+  assert.deepEqual(simultaneous.map(r=>r.status),[200,200])
+  const results=await Promise.all(simultaneous.map(r=>r.json()))
+  assert.equal(results[0].sent+results[1].sent,2)
+  assert.deepEqual(delivery.reminders.map(m=>m.to).sort(),[acc.email,b.owner.email].sort())
+  const first=delivery.reminders.find(m=>m.to===acc.email)!.body
+  assert.match(first,/Đã quá hạn · 1 kỳ/)
+  assert.match(first,/Đến hạn hôm nay · 1 kỳ/)
+  assert.match(first,/Đến hạn trong 7 ngày tới · 2 kỳ/)
+  assert.doesNotMatch(first,/PRIVATE|bí mật|HIDDEN|123456|123\.456|@/)
+  assert.match(delivery.reminders.find(m=>m.to===b.owner.email)!.body,/Đã quá hạn · 0 kỳ/)
+  const state=await acc.preference()
+  assert.equal(state.attemptDay,a.today)
+  assert.equal(state.status,'Sent')
+  assert.ok(state.sentAt)
+  await acc.preference(false)
+  await acc.preference(true)
+  await a.manager.preference(true)
+  await post('users/'+a.manager.userId+'/work-role',{workRole:'Reconciler'})
+  await b.manager.preference(true)
+  await post(b.path+'/access',{blocked:true})
+  await a.owner.preference(true)
+  await post('users/'+a.owner.userId+'/block')
+  assert.deepEqual(await (await dispatch()).json(),{sent:0,failed:0})
+  await post('users/'+a.owner.userId+'/unblock')
+  await post(b.path+'/access',{blocked:false})
+  await post(b.path+'/access',{accessUntil:'2020-01-01'})
+  delivery.rejectReminders.add(a.owner.email)
+  const rejected=await dispatch()
+  assert.equal(rejected.status,502)
+  assert.deepEqual(await rejected.json(),{sent:0,failed:1})
+  delivery.rejectReminders.clear()
+  assert.deepEqual(await (await dispatch()).json(),{sent:0,failed:0})
+  assert.equal(delivery.reminders.length,2)
+  // Simulate the first dispatch on the next VN calendar day in the isolated test database.
+  assert.match(acc.userId,/^[a-f0-9-]{36}$/)
+  const tenantId=a.path.split('/')[1]
+  assert.match(tenantId,/^[a-f0-9-]{36}$/)
+  execFileSync('psql',['-X','-w','-h','127.0.0.1','-p','55432','-U','vendorcheck_owner','-d',process.env.VC_TEST_DATABASE!,'-v','ON_ERROR_STOP=1'],
+    {input:`BEGIN; SET LOCAL vendorcheck.tenant_id='${tenantId}';
+        UPDATE "Users" SET "ReminderAttemptDay"="ReminderAttemptDay"-1 WHERE "UserId"='${acc.userId}'; COMMIT;`})
+  assert.deepEqual(await (await dispatch()).json(),{sent:1,failed:0})
+  assert.equal(delivery.reminders.at(-1)!.to,acc.email)
+})

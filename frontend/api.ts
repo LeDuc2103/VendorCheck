@@ -50,6 +50,8 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
       503:'Chưa cấu hình kênh gửi OTP. Hãy chạy otp.bat trên máy chủ.',
       409:'Email hoặc mã đã tồn tại, hoặc dữ liệu vừa thay đổi. Hãy tải lại để kiểm tra.'}
     const approval=path.endsWith('/approval')
+    if(path==='payables/reminders'&&result.status===503)
+      throw Error('Chưa thể cập nhật nhắc hạn. Hãy tải lại và kiểm tra cấu hình email hoặc lịch gửi.')
     const payable=path.includes('/payables') || path.startsWith('payables')
     if((approval||payable)&&result.status===409){
       const conflict=await result.json().catch(()=>null)

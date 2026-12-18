@@ -2,6 +2,8 @@
 
 Admin và khách đều đăng nhập bằng email, mật khẩu rồi mã 6 chữ số. Mỗi lần đăng nhập chỉ cần chọn một kênh. Có thể bật Gmail trước và thêm SMS sau.
 
+Kênh Gmail này cũng phục vụ [nhắc hạn công nợ](van-hanh.md#nhắc-hạn-qua-email) cho người đã tự bật. Tắt Gmail sẽ dừng cả gửi mã qua email và gửi nhắc hạn. Cấu hình SMS chỉ áp dụng cho mã xác thực.
+
 ## Bật Gmail
 
 1. Trên tài khoản Gmail dùng để gửi, bật Xác minh 2 bước và tạo [mật khẩu ứng dụng Google](https://myaccount.google.com/apppasswords) cho VendorCheck. Nếu tài khoản không có mục này, xem [điều kiện của Google](https://support.google.com/accounts/answer/185833?hl=vi). Không nhập mật khẩu đăng nhập Gmail vào tiện ích.

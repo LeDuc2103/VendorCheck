@@ -88,6 +88,12 @@ Hệ thống chặn tự duyệt kể cả khi người lập vừa đổi vai t
 
 Với hai tài khoản Trial ở ví dụ trên, nếu Chủ doanh nghiệp đã ghi đợt gốc thì cả hai tài khoản đều chưa thể duyệt đảo. Để thử bằng dữ liệu giả, Admin có thể đổi vai trò Nhân viên đối soát thành Trưởng phòng. Tài khoản này cần đăng nhập lại sau khi đổi quyền.
 
+**Nhắc hạn qua email**
+
+Trong **Công nợ → Nhắc hạn qua email**, Chủ doanh nghiệp, Trưởng phòng và Kế toán có thể xem số kỳ cần nhắc rồi chọn **Bật nhắc hạn** cho email đăng nhập của mình. Mặc định tính năng tắt. Chọn **Tắt nhắc hạn** để ngừng nhận.
+
+Mỗi sáng khoảng 8 giờ theo giờ Việt Nam, hệ thống tổng hợp các kỳ còn số dư đã quá hạn, đến hạn hôm nay hoặc trong 7 ngày tiếp theo. Thư chỉ có số kỳ theo nhóm. Kỳ đã tất toán, chưa đặt hạn hoặc còn hơn 7 ngày sẽ được bỏ qua. Nếu không có kỳ phù hợp, hệ thống không gửi thư. Trên máy local, cần mở VendorCheck trong khung 8–9 giờ sáng và đã cấu hình Gmail qua `otp.bat`. Xem [hướng dẫn vận hành](docs/van-hanh.md#nhắc-hạn-qua-email) và [cấu hình Vercel](docs/vercel.md#lịch-nhắc-hạn-công-nợ).
+
 ### 4. Tra cứu và theo dõi chi phí
 
 - **Lịch sử** nhóm phiên theo nhà thầu và tháng. Chọn hai phiên để xem riêng thay đổi của bảng công và bảng kê, rồi xuất Excel. Admin cần ghi lý do khi xem chi tiết hoặc so sánh. Yêu cầu xuất so sánh cũng được ghi nhật ký.

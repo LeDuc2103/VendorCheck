@@ -11,6 +11,7 @@ $name = 'vendorcheck_test_' + [guid]::NewGuid().ToString('N')
 $pass = Join-Path $base "$name.pgpass"
 if (Test-Path -LiteralPath $pass) { throw 'Existing fixture' }
 $env:VC_TEST_DATABASE = $name
+$env:CRON_SECRET = [guid]::NewGuid().ToString('N')
 $env:PGPASSFILE = $files.VC_ADMIN_PASSWORD_FILE
 $pg = @('-w','-h','127.0.0.1','-p','55432','-U','vc_admin')
 $server = $null
@@ -27,6 +28,12 @@ try {
     ($sql -join "`n").Replace("current_database() <> 'vendorcheck'","current_database() <> '$name'") |
         psql -X -w -q -h 127.0.0.1 -p 55432 -U vendorcheck_owner -d $name -v ON_ERROR_STOP=1
     if ($LASTEXITCODE) { throw 'Test migration failed' }
+    $env:PGPASSFILE = $pass
+    $checks = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'database.sql'))
+    $checks.Replace("current_database() <> 'vendorcheck'","current_database() <> '$name'") |
+        psql -X -w -q -h 127.0.0.1 -p 55432 -U vendorcheck_app -d $name -v ON_ERROR_STOP=1
+    if ($LASTEXITCODE) { throw 'Database isolation tests failed' }
+    $env:PGPASSFILE = $files.VC_OWNER_PASSWORD_FILE
     $env:Logging__LogLevel__Default='Critical'
     $server = Start-Process -FilePath (Get-Command dotnet.exe).Source -ArgumentList 'backend\bin\Release\net10.0\VendorCheck.Api.dll' -WindowStyle Hidden -PassThru
     for ($i=0; $i -lt 50; $i++) {

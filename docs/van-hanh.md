@@ -212,6 +212,16 @@ Bốn vai trò khách đều tra cứu lịch sử, so sánh, xem chi phí và n
 - **Xuất báo cáo công nợ Excel**: File `.xlsx` gồm 4 trang tính (*Tổng quan công nợ*, *Tổng hợp nhà thầu*, *Chi tiết công nợ*, *Lịch sử thanh toán*). Khách có thể xuất toàn bộ hoặc theo bộ lọc đang xem. Admin mặc định chỉ thấy số tổng hợp (không hiện mã chứng từ, ghi chú hay email người ghi nhận); khi mở chi tiết đợt trả hoặc xuất Excel, admin phải nhập lý do 5–300 ký tự để ghi vào **Nhật ký** trước khi trả dữ liệu.
 - **API công nợ**: Khách dùng `GET /api/v1/payables` (thêm `?includePayments=true` khi xuất), `GET /api/v1/payables/{runId}`, `POST /api/v1/payables/{runId}/due-date` và `POST /api/v1/payables/{runId}/payments`. Admin dùng `GET /api/v1/admin/companies/{id}/payables`, `POST /api/v1/admin/companies/{id}/payables/{runId}` và `POST /api/v1/admin/companies/{id}/payables/export` (hai POST yêu cầu `reason`).
 
+### Nhắc hạn qua email
+
+1. Trước khi chạy API mới, sao lưu và thử khôi phục, rồi áp dụng migration `20261218060943_PayableReminders`. Migration bổ sung bốn cột vào `Users`. Tất cả tài khoản bắt đầu với nhắc hạn tắt. Ở local, dùng `otp.bat` để cấu hình Gmail. Xem [cấu hình lịch Vercel](vercel.md#lịch-nhắc-hạn-công-nợ) khi chạy trên Cloud.
+2. Đăng nhập bằng Chủ doanh nghiệp, Trưởng phòng hoặc Kế toán. Vào **Công nợ → Nhắc hạn qua email** và kiểm tra địa chỉ nhận cùng số kỳ dự kiến. Bấm **Bật nhắc hạn** hoặc **Tắt nhắc hạn**. Không cần nhập mật khẩu ứng dụng Gmail ở giao diện này. Mỗi tài khoản chỉ thay đổi cài đặt của mình. Không gửi cho Admin hoặc Nhân viên đối soát.
+3. Lịch dùng giờ Việt Nam. Ở local, tiến trình API kiểm tra lịch trong khung 8–9 giờ sáng. Máy tắt hoặc API không chạy cả khung giờ đó sẽ bỏ qua ngày đó. Trên Vercel, lịch chạy độc lập với máy cá nhân. Mỗi môi trường dùng dữ liệu và cài đặt riêng.
+4. Xem trước tính trên toàn bộ doanh nghiệp, độc lập với bộ lọc đang mở. Chỉ đếm kỳ có hạn và còn số dư, kể cả khoản đã trả một phần hoặc được mở lại sau duyệt đảo. Ba nhóm gồm quá hạn, đến hạn hôm nay và ngày mai đến hết ngày thứ 7. Thư không chứa tên nhà thầu, tiền, chứng từ hay tệp đính kèm. Hệ thống bỏ qua doanh nghiệp đã hết quyền truy cập, tài khoản hoặc doanh nghiệp bị khóa, người chưa đổi mật khẩu tạm và người không còn đúng vai trò.
+5. Bấm **Tải lại** để xem lần gửi thành công gần nhất hoặc cảnh báo lỗi. Thành công nghĩa là SMTP đã nhận thư. Nếu gửi lỗi hoặc bị gián đoạn khi chưa xác nhận được kết quả, hệ thống không tự thử lại trong cùng ngày để tránh gửi trùng. Kiểm tra Gmail và lịch trước lần chạy kế tiếp.
+
+API `GET /api/v1/payables/reminders` trả cài đặt và số kỳ dự kiến. `POST` cùng đường dẫn nhận duy nhất trường boolean `enabled`. Máy chủ lấy danh tính từ phiên đăng nhập. Không có API nhập địa chỉ khác hoặc gửi thử cho khách. `npm.cmd run test:api` dùng database tạm và SMTP giả để thử hai lần chạy đồng thời, đổi vai trò, khóa, quá hạn gói, gửi lỗi và chuyển ngày.
+
 ### Đảo đợt thanh toán ghi sai
 
 1. Kế toán hoặc Chủ doanh nghiệp vào **Công nợ**, mở lịch sử của kỳ cần sửa và chọn **Yêu cầu hủy/đảo đợt này**. Nhập lý do 5–300 ký tự. Mỗi đợt chỉ được đảo toàn bộ một lần, kể cả khi đã tất toán. Không được đảo một bút toán đảo.

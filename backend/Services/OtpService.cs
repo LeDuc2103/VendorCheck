@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Mail;
 using System.Security.Cryptography;
@@ -100,7 +99,7 @@ public sealed class OtpService(OtpConfiguration configuration, ILogger<OtpServic
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(15));
-            if (channel == "email") await Mail(settings.Email!, route.Address, message, timeout.Token);
+            if (channel == "email") await EmailDelivery.Send(settings.Email!, route.Address, "VendorCheck - Ma xac thuc", message, timeout.Token, ascii: true);
             else await Text(settings.Sms!, route.Address, message, timeout.Token);
         }
         catch (Exception e) when (e is SmtpException or HttpRequestException or OperationCanceledException
@@ -345,24 +344,6 @@ public sealed class OtpService(OtpConfiguration configuration, ILogger<OtpServic
             parts.Add(detail);
         }
         return string.Join(" -> ", parts);
-    }
-
-    private static async Task Mail(Gmail config, string to, string message, CancellationToken token)
-    {
-        var live = LocalDatabase.IsCloud || LocalDatabase.Name == "vendorcheck";
-        using var client = new SmtpClient(live ? "smtp.gmail.com" : "127.0.0.1", live ? 587 : 5192)
-        {
-            EnableSsl = true,
-            DeliveryMethod = SmtpDeliveryMethod.Network,
-            UseDefaultCredentials = false,
-            Credentials = new NetworkCredential(config.Sender, config.AppPassword)
-        };
-        using var mail = new MailMessage(config.Sender, to, "VendorCheck - Ma xac thuc", message)
-        {
-            BodyEncoding = Encoding.ASCII,
-            BodyTransferEncoding = System.Net.Mime.TransferEncoding.SevenBit
-        };
-        await client.SendMailAsync(mail, token);
     }
 
     private static async Task Text(Twilio config, string to, string message, CancellationToken token)

@@ -14,6 +14,8 @@ export async function mockDelivery(){
   const tls={pfx:Buffer.from(bundle,'base64'),passphrase}
   const secureContext=createSecureContext(tls)
   const messages:{channel:string,to:string,code:string,purge:boolean}[]=[]
+  const reminders:{to:string,body:string}[]=[]
+  const rejectReminders=new Set<string>()
   function deliver(channel:string,to:string,body:string){
     const code=/VendorCheck: ([0-9]{6}) /.exec(body)?.[1]
     assert.ok(code)
@@ -32,6 +34,14 @@ export async function mockDelivery(){
         buffer=buffer.slice(end+2)
         if(state==='body'){
           if(line!=='.'){content+=line+'\n';continue}
+          if(/^Content-Transfer-Encoding: base64/im.test(content)){
+            state='ready'
+            if(rejectReminders.has(to)){write('550 refused');continue}
+            const body=Buffer.from(content.slice(content.indexOf('\n\n')+2),'base64').toString('utf8')
+            reminders.push({to,body})
+            write('250 accepted')
+            continue
+          }
           deliver('email',to,content)
           state='ready'
           write('250 accepted')
@@ -87,5 +97,5 @@ export async function mockDelivery(){
   })
   await once(mail.listen(5192,'127.0.0.1'),'listening')
   try {await once(sms.listen(5193,'127.0.0.1'),'listening')} catch(e){mail.close();throw e}
-  return {messages,close(){mail.close();sms.close();sms.closeAllConnections()}}
+  return {messages,reminders,rejectReminders,close(){mail.close();sms.close();sms.closeAllConnections()}}
 }

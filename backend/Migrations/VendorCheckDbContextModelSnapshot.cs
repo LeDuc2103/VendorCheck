@@ -94,12 +94,27 @@ namespace VendorCheck.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("PayableReminders")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Phone")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
                     b.Property<string>("RecoveryHashes")
                         .HasColumnType("text");
+
+                    b.Property<DateOnly?>("ReminderAttemptDay")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("ReminderSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReminderStatus")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
 
                     b.Property<int>("Revision")
                         .IsConcurrencyToken()
@@ -139,6 +154,8 @@ namespace VendorCheck.Api.Migrations
                     b.ToTable("Users", t =>
                         {
                             t.HasCheckConstraint("admin_mfa_only", " \"Role\" = 'Admin' OR (\"MfaSecret\" IS NULL AND \"MfaLastStep\" IS NULL AND \"RecoveryHashes\" IS NULL) ");
+
+                            t.HasCheckConstraint("payable_reminder_state", "(NOT \"PayableReminders\" OR \"Role\" = 'Owner')\nAND ((\"ReminderAttemptDay\" IS NULL) = (\"ReminderStatus\" IS NULL))\nAND (\"ReminderStatus\" IS NULL OR \"ReminderStatus\" IN ('Sending','Sent','Failed'))\nAND (\"ReminderStatus\" <> 'Sent' OR \"ReminderSentAt\" IS NOT NULL)");
 
                             t.HasCheckConstraint("user_phone", " \"Phone\" IS NULL OR \"Phone\" ~ '^[+][1-9][0-9]{7,14}$' ");
 

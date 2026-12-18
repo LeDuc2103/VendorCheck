@@ -27,8 +27,20 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     IF (SELECT count(*) FROM "Users") <> 1 THEN RAISE EXCEPTION 'Account missing'; END IF;
+    IF EXISTS (SELECT FROM "Users" WHERE "PayableReminders") THEN RAISE EXCEPTION 'Reminders enabled by default'; END IF;
+    UPDATE "Users" SET "PayableReminders"=true WHERE "UserId"=actor;
     PERFORM set_config('vendorcheck.auth_email', b::text || '@example.invalid', true);
     IF EXISTS (SELECT FROM "Users") THEN RAISE EXCEPTION 'Account data leak'; END IF;
+    IF EXISTS (SELECT FROM public.payable_reminder_recipients()) THEN RAISE EXCEPTION 'Recipient read outside dispatch'; END IF;
+    PERFORM set_config('vendorcheck.reminder_scan','on',true);
+    IF EXISTS (SELECT FROM "Users") THEN RAISE EXCEPTION 'Reminder worker can read user records'; END IF;
+    IF (SELECT count(*) FROM public.payable_reminder_recipients() WHERE "UserId"=actor) <> 1
+       THEN RAISE EXCEPTION 'Missing reminder recipient'; END IF;
+    PERFORM set_config('vendorcheck.tenant_id', b::text, true);
+    IF EXISTS (SELECT FROM public.payable_reminder_recipients() WHERE "UserId"=actor)
+       THEN RAISE EXCEPTION 'Cross-tenant reminder leak'; END IF;
+    PERFORM set_config('vendorcheck.tenant_id', a::text, true);
+    PERFORM set_config('vendorcheck.reminder_scan','',true);
     INSERT INTO "Vendors" ("TenantId", "VendorId", "Code", "Name") VALUES (a, v, 'TEST', 'Demo A');
     INSERT INTO "ReconciliationRuns" ("TenantId","RunId","VendorId","Month","Matched","Changed","MissingFactory","MissingVendor","Duplicate","Paired","Higher","Lower")
     VALUES (a,run,v,'2026-12-01',0,1,0,0,1,1,50000,0) RETURNING "Version" INTO n;

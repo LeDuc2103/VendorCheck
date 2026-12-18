@@ -8,7 +8,7 @@ VendorCheck hỗ trợ hai chế độ độc lập trong cùng một mã nguồ
 
 - Push lên nhánh phụ (ví dụ `feat/...`) hoặc tạo Pull Request → Vercel tự build một **Preview URL** riêng để anh kiểm tra trước khi gộp.
 - Push hoặc merge vào `main` → Vercel tự build và cập nhật **Production URL**.
-- Chạy `powershell.exe -NoProfile -File backend/cloud-init.ps1 -Migrate` từ máy local sau khi thêm migration EF Core mới. Áp dụng `20261217095128_PaymentReversals` trước khi phát hành API đảo thanh toán để tạo bảng `VendorPaymentReversals` và bổ sung `Kind`, `ReversesSequence` cho `VendorPayments`.
+- Sau khi kiểm tra phục hồi, chạy `powershell.exe -NoProfile -File backend/cloud-init.ps1 -Migrate` từ máy local trước khi phát hành API dùng lược đồ mới. Bản nhắc hạn yêu cầu `20261218060943_PayableReminders` trên Neon trước khi push lên main vì truy vấn đăng nhập đọc cả các cột mới của `Users`.
 
 ## Biến môi trường trên Vercel
 
@@ -18,13 +18,21 @@ Các biến cơ sở dữ liệu (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`) do t�
 | --- | --- | --- |
 | `AUTH_SECRET` | Có | Khóa đối xứng (>= 32 ký tự) mã hóa khóa Data Protection và ký mã OTP trên PostgreSQL |
 | `VC_APP_DATABASE_URL` | Khuyên dùng | Chuỗi kết nối pooled dùng vai trò `vendorcheck_app` (`NOBYPASSRLS`) để ép Row Level Security |
-| `VC_GMAIL_SENDER` | Khi bật OTP email | Địa chỉ Gmail gửi mã xác thực |
-| `VC_GMAIL_APP_PASSWORD` | Khi bật OTP email | Mật khẩu ứng dụng Google 16 ký tự |
+| `VC_GMAIL_SENDER` | Khi bật OTP email hoặc nhắc hạn | Địa chỉ Gmail gửi thư |
+| `VC_GMAIL_APP_PASSWORD` | Khi bật OTP email hoặc nhắc hạn | Mật khẩu ứng dụng Google 16 ký tự |
 | `VC_ADMIN_EMAIL` | Tùy chọn | Email thật nhận OTP của `admin@vendorcheck.local` (mặc định dùng `VC_GMAIL_SENDER`) |
+| `CRON_SECRET` | Khi bật nhắc hạn | Khóa ngẫu nhiên riêng cho Production, tối thiểu 32 ký tự, dùng xác thực yêu cầu chạy lịch |
 | `VC_TWILIO_ACCOUNT_SID` / `VC_TWILIO_AUTH_TOKEN` / `VC_TWILIO_FROM` / `VC_ADMIN_PHONE` | Khi bật OTP SMS | Cấu hình gửi SMS qua Twilio |
 | `VC_ALLOWED_HOSTS` | Tùy chọn | Danh sách domain được phép (phân tách bằng dấu phẩy) nếu muốn giới hạn theo tên miền riêng |
 
 Cài biến OTP trên Vercel Dashboard (**Project → Settings → Environment Variables**, chọn **Secret**) rồi redeploy để kích hoạt đăng nhập bằng OTP.
+
+## Lịch nhắc hạn công nợ
+
+- Cấu hình Gmail như trên. Tạo `CRON_SECRET` bằng bộ sinh số ngẫu nhiên an toàn, ví dụ 32 byte mã hóa hex, lưu dưới dạng biến nhạy cảm chỉ ở Production. Không dùng lại khóa OTP hoặc `AUTH_SECRET`. Không đặt khóa vào URL, frontend hoặc Git. Triển khai lại sau khi cấu hình.
+- `vercel.json` đặt [Vercel Cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs) gọi `GET /api/cron/payable-reminders` với lịch `0 1 * * *` (01 giờ UTC, 08 giờ Việt Nam). [Gói Hobby](https://vercel.com/docs/cron-jobs/usage-and-pricing) có thể chạy bất kỳ lúc nào trong giờ này. Kiểm tra mục Cron Jobs của dự án sau khi triển khai.
+- Máy chủ cần header `Authorization: Bearer <CRON_SECRET>` do Vercel gửi. Thiếu khóa hoặc chỉ có cookie đăng nhập sẽ trả 401. Không dùng yêu cầu có khóa để kiểm thử Production vì có thể gửi email thật. Mã 503 báo chưa có kênh Gmail, mã 502 báo có lần gửi thất bại. Phản hồi khi chạy chỉ có số lượt gửi thành công và thất bại.
+- Kiểm tra `/api/health/database` để xác nhận ứng dụng đọc được các cột mới. Sau migration, dự kiến 14 bảng gồm lịch sử EF, 13 bảng FORCE RLS, 19 chính sách, 7 trigger và 11 migration. Xem [hướng dẫn sử dụng](van-hanh.md#nhắc-hạn-qua-email) để kiểm tra trạng thái gửi theo tài khoản.
 
 ## Tài khoản quản trị đầu tiên trên Cloud
 
@@ -38,7 +46,7 @@ Sau khi cấu hình biến OTP email trên Vercel, mở trang Vercel bằng `adm
 
 ## Khôi phục Neon, xoay khóa `AUTH_SECRET` và khôi phục Admin
 
-- **Kiểm thử sao lưu và phục hồi cô lập trên Neon** bằng lệnh dưới đây. Công cụ giữ bản sao trong bộ nhớ, lọc phần `public` và `cloud_admin` do Neon quản lý, đối chiếu bản phục hồi với nguồn rồi xóa database tạm. Sau migration `PaymentReversals`, kết quả dự kiến là 14 bảng (kể cả `__EFMigrationsHistory`), 13 bảng `FORCE RLS`, 18 chính sách, 7 trigger và 10 migration. Công cụ cũng đối chiếu số yêu cầu đảo và kiểm tra quyền hạn chế của `vendorcheck_app` khi có `VC_APP_DATABASE_URL`.
+- **Kiểm thử sao lưu và phục hồi cô lập trên Neon** bằng lệnh dưới đây. Công cụ giữ bản sao trong bộ nhớ, lọc phần `public` và `cloud_admin` do Neon quản lý, đối chiếu bản phục hồi với nguồn rồi xóa database tạm. Xem [các mốc kiểm tra sau nâng cấp](#lịch-nhắc-hạn-công-nợ). Công cụ cũng đối chiếu số yêu cầu đảo và kiểm tra quyền hạn chế của `vendorcheck_app` khi có `VC_APP_DATABASE_URL`.
   ```powershell
   powershell.exe -NoProfile -File backend/cloud-init.ps1 -VerifyRestore
   ```

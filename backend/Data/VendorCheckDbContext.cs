@@ -41,6 +41,14 @@ public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> 
         user.HasIndex(u => u.Email).IsUnique();
         user.Property(u => u.Role).HasMaxLength(20);
         user.Property(u => u.WorkRole).HasMaxLength(16).HasDefaultValue("Owner");
+        user.Property(u => u.PayableReminders).HasDefaultValue(false);
+        user.Property(u => u.ReminderStatus).HasMaxLength(12);
+        user.ToTable(t => t.HasCheckConstraint("payable_reminder_state", """
+            (NOT "PayableReminders" OR "Role" = 'Owner')
+            AND (("ReminderAttemptDay" IS NULL) = ("ReminderStatus" IS NULL))
+            AND ("ReminderStatus" IS NULL OR "ReminderStatus" IN ('Sending','Sent','Failed'))
+            AND ("ReminderStatus" <> 'Sent' OR "ReminderSentAt" IS NOT NULL)
+            """));
         user.ToTable(t => t.HasCheckConstraint("work_role",
             """ "WorkRole" IN ('Owner','Reconciler','Manager','Accountant') """));
         user.Property(u => u.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");

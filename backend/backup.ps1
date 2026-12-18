@@ -87,14 +87,27 @@ WITH schema_version AS (
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261216012218_ApprovalFlow') AS approvals,
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261217044434_VendorPayables') AS payables,
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261217064439_CloudRuntime') AS cloud,
-        EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261217095128_PaymentReversals') AS reversals
+        EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261217095128_PaymentReversals') AS reversals,
+        EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261218060943_PayableReminders') AS reminders
 )
 SELECT count(*) = (CASE WHEN (SELECT reversals FROM schema_version) THEN 13 WHEN (SELECT cloud FROM schema_version) THEN 12 WHEN (SELECT payables FROM schema_version) THEN 10 WHEN (SELECT approvals FROM schema_version) THEN 8 WHEN (SELECT pricing FROM schema_version) THEN 7 ELSE 6 END)
+ AND (NOT (SELECT reminders FROM schema_version) OR (
+    EXISTS (SELECT FROM pg_policies WHERE schemaname='public' AND tablename='Users' AND policyname='reminder_scan' AND roles=ARRAY['vendorcheck_owner']::name[])
+    AND (SELECT count(*)=4 FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='Users'
+         AND column_name IN ('PayableReminders','ReminderAttemptDay','ReminderStatus','ReminderSentAt')
+         AND has_column_privilege('vendorcheck_app','public."Users"',column_name,'UPDATE'))
+    AND (SELECT count(*)=2 FROM pg_proc
+         WHERE pronamespace='public'::regnamespace AND pronargs=0 AND prosecdef
+         AND proname IN ('payable_reminder_tenants','payable_reminder_recipients')
+         AND has_function_privilege('vendorcheck_app',oid,'EXECUTE')
+         AND NOT has_function_privilege('public',oid,'EXECUTE'))
+ ))
  AND bool_and(rowsecurity) FROM pg_tables WHERE schemaname='public'
  AND tablename IN ('Users','Tenants','Vendors','ReconciliationRuns','ReconciliationRows','AdminEvents','VendorContracts','ApprovalEvents','VendorPayables','VendorPayments','VendorPaymentReversals','DataProtectionKeys','OtpChallenges');
 "@
     $ok = $check | psql @pg -X -Atq -d $db -v ON_ERROR_STOP=1
-    if ($LASTEXITCODE -or $ok -ne 't') { throw 'Missing application tables or RLS.' }
+    if ($LASTEXITCODE -or $ok -ne 't') { throw 'Check application tables, RLS and reminder permissions.' }
     $checkAdmin = 'SELECT count(*) FROM public."Users" WHERE "Role"=''Admin'';'
     $admins = $checkAdmin | psql @pg -X -Atq -d $db -v ON_ERROR_STOP=1
     if ($LASTEXITCODE -or $admins -ne '1') { throw 'Expected one administrator.' }

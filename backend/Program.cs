@@ -43,6 +43,8 @@ builder.Services.AddProblemDetails();
 builder.Services.AddRequestDecompression();
 builder.Services.AddDbContext<VendorCheckDbContext>(options => options.UseNpgsql(LocalDatabase.Connection()));
 builder.Services.AddScoped<ReconciliationService>();
+builder.Services.AddScoped<PayableReminders>();
+if (!cloud && LocalDatabase.Name == "vendorcheck") builder.Services.AddHostedService<LocalReminderSchedule>();
 builder.Services.AddScoped<AuthService>();
 var dp = builder.Services.AddDataProtection()
     .SetApplicationName(cloud ? "VendorCheck.Cloud.v1" : "VendorCheck.Secure.v1." + LocalDatabase.Name);
