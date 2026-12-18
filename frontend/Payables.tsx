@@ -49,29 +49,33 @@ type ReminderPreferences={
 function ReminderSettings({account,disabled,revision,task}:{
   account:Account,disabled:boolean,revision:number,task:Props['task']
 }){
-  const [state,setState]=useState<ReminderPreferences>()
+  // Bind settings and feedback to one reload. A late GET must not undo a newer toggle on screen.
+  const [result,setResult]=useState<{revision:number,state?:ReminderPreferences,message?:string}>()
+  const current=result?.revision===revision?result:undefined
+  const state=current?.state
   const [open,setOpen]=useState(false)
-  const [message,setMessage]=useState('')
-  const [error,setError]=useState('')
   const panelId=useId()
   const route='payables/reminders'
   useEffect(()=>{
     let active=true
-    setError('')
-    request<ReminderPreferences>(route).then(result=>{if(active)setState(result)})
-      .catch(()=>{if(active)setError('Chưa tải được cài đặt nhắc hạn. Bấm Tải lại để thử lại.')})
+    request<ReminderPreferences>(route).then(state=>{if(active)setResult({revision,state})})
+      .catch(()=>{if(active)setResult({revision})})
     return ()=>{active=false}
   },[revision,account.userId])
 
   function toggle(){
     if(!state||disabled)return
-    setMessage('')
+    setResult({revision,state})
     void task(async()=>{
-      const current=await request<Account>('auth/me')
-      if(current.userId!==account.userId)throw Error('Tài khoản đã thay đổi. Hãy tải lại trang.')
-      const next=await request<ReminderPreferences>(route,{enabled:!state.enabled})
-      setState(next)
-      setMessage(next.enabled?'Đã bật nhắc hạn cho email đăng nhập của bạn.':'Đã tắt nhắc hạn qua email.')
+      const user=await request<Account>('auth/me')
+      if(user.userId!==account.userId)throw Error('Tài khoản đã thay đổi. Hãy tải lại trang.')
+      try{
+        const next=await request<ReminderPreferences>(route,{enabled:!state.enabled})
+        setResult({revision,state:next,message:next.enabled?'Đã bật nhắc hạn cho email đăng nhập của bạn.':'Đã tắt nhắc hạn qua email.'})
+      }catch{
+        // The server may have committed the change before the response was lost.
+        setResult({revision,message:'Chưa xác nhận được thay đổi. Bấm Tải lại để kiểm tra cài đặt nhắc hạn.'})
+      }
     })
   }
 
@@ -82,9 +86,9 @@ function ReminderSettings({account,disabled,revision,task}:{
       {state&&<span className={'pay-badge '+(state.enabled?'settled':'Unpaid')}>{state.enabled?'Đang bật':'Đang tắt'}</span>}
       <ChevronDown aria-hidden="true"/>
     </button>
-    {error&&<p role="alert">{error}</p>}
+    {current&&!state&&<p role="alert">{current.message??'Chưa tải được cài đặt nhắc hạn. Bấm Tải lại để thử lại.'}</p>}
     <div id={panelId} hidden={!open}>
-      {!state&&!error&&<p role="status">Đang tải cài đặt…</p>}
+      {!current&&<p role="status">Đang tải cài đặt…</p>}
       {state&&<>
         <p>Nhận tối đa một email mỗi ngày vào khoảng 8 giờ sáng (giờ Việt Nam) tại <strong>{account.email}</strong>.
           Thư chỉ nêu số kỳ còn phải trả theo từng nhóm hạn.</p>
@@ -97,13 +101,13 @@ function ReminderSettings({account,disabled,revision,task}:{
             :<span>Chưa có kỳ cần nhắc nên hệ thống sẽ không gửi thư.</span>}
         </div>
         {state.sentAt&&<p>Lần gửi thành công gần nhất · {new Date(state.sentAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</p>}
-        {state.status==='Failed'&&<p role="alert">Gửi thư ngày {formatDate(state.attemptDay)} thất bại. Hệ thống sẽ kiểm tra lại vào ngày tiếp theo.</p>}
+        {state.status==='Failed'&&<p role="alert">Có lỗi khi gửi thư ngày {formatDate(state.attemptDay)}. Hệ thống sẽ kiểm tra lại vào ngày tiếp theo.</p>}
         {state.status==='Sending'&&<p>Chưa xác nhận được kết quả gửi ngày {formatDate(state.attemptDay)}. Hệ thống sẽ tránh gửi lặp trong ngày.</p>}
         {!state.configured&&<p role="alert">Chưa thể gửi nhắc hạn. Hãy liên hệ quản trị viên để kiểm tra kênh email và lịch gửi.</p>}
         <div className="buttons">
-          <button type="button" className={state.enabled?'':'primary'} disabled={disabled||!!error||(!state.enabled&&!state.configured)}
+          <button type="button" className={state.enabled?'':'primary'} disabled={disabled||(!state.enabled&&!state.configured)}
             onClick={toggle}>{state.enabled?'Tắt nhắc hạn':'Bật nhắc hạn'}</button>
-          {message&&<span role="status">{message}</span>}
+          {current.message&&<span role="status">{current.message}</span>}
         </div>
       </>}
     </div>

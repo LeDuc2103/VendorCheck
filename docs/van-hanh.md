@@ -219,8 +219,9 @@ Bốn vai trò khách đều tra cứu lịch sử, so sánh, xem chi phí và n
 3. Lịch dùng giờ Việt Nam. Ở local, tiến trình API kiểm tra lịch trong khung 8–9 giờ sáng. Máy tắt hoặc API không chạy cả khung giờ đó sẽ bỏ qua ngày đó. Trên Vercel, lịch chạy độc lập với máy cá nhân. Mỗi môi trường dùng dữ liệu và cài đặt riêng.
 4. Xem trước tính trên toàn bộ doanh nghiệp, độc lập với bộ lọc đang mở. Chỉ đếm kỳ có hạn và còn số dư, kể cả khoản đã trả một phần hoặc được mở lại sau duyệt đảo. Ba nhóm gồm quá hạn, đến hạn hôm nay và ngày mai đến hết ngày thứ 7. Thư không chứa tên nhà thầu, tiền, chứng từ hay tệp đính kèm. Hệ thống bỏ qua doanh nghiệp đã hết quyền truy cập, tài khoản hoặc doanh nghiệp bị khóa, người chưa đổi mật khẩu tạm và người không còn đúng vai trò.
 5. Bấm **Tải lại** để xem lần gửi thành công gần nhất hoặc cảnh báo lỗi. Thành công nghĩa là SMTP đã nhận thư. Nếu gửi lỗi hoặc bị gián đoạn khi chưa xác nhận được kết quả, hệ thống không tự thử lại trong cùng ngày để tránh gửi trùng. Kiểm tra Gmail và lịch trước lần chạy kế tiếp.
+6. Nếu mất kết nối sau khi bấm bật hoặc tắt, máy chủ có thể đã lưu thay đổi. Bấm **Tải lại** để xác nhận trạng thái. Trong lúc chờ, giao diện ẩn trạng thái và nút thay đổi. Khi Gmail gặp sự cố, người đang nhận vẫn có thể tắt nhắc hạn.
 
-API `GET /api/v1/payables/reminders` trả cài đặt và số kỳ dự kiến. `POST` cùng đường dẫn nhận duy nhất trường boolean `enabled`. Máy chủ lấy danh tính từ phiên đăng nhập. Không có API nhập địa chỉ khác hoặc gửi thử cho khách. `npm.cmd run test:api` dùng database tạm và SMTP giả để thử hai lần chạy đồng thời, đổi vai trò, khóa, quá hạn gói, gửi lỗi và chuyển ngày.
+API `GET /api/v1/payables/reminders` trả cài đặt và số kỳ dự kiến. `POST` cùng đường dẫn nhận duy nhất trường boolean `enabled`. Máy chủ lấy danh tính từ phiên đăng nhập. Không có API nhập địa chỉ khác hoặc gửi thử cho khách. `npm.cmd run test:api` dùng database tạm và SMTP giả để thử tám lượt chạy đồng thời, đổi quyền, cấp lại mật khẩu, hết hạn gói, đổi hạn thanh toán, đảo thanh toán và chuyển ngày. Bài thử còn kiểm tra máy chủ thư từ chối hoặc đóng kết nối ngay sau khi nhận nội dung.
 
 ### Đảo đợt thanh toán ghi sai
 

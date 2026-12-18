@@ -193,9 +193,12 @@ Trình duyệt đọc hai tệp gốc. Khi lưu, API nhận các dòng đã chu�
 ```powershell
 npm.cmd test
 npm.cmd run build
+node --test tests/reminders.browser.mjs
 dotnet build backend --configuration Release --no-restore
 npm.cmd run test:api
 ```
+
+Bài `tests/reminders.browser.mjs` chạy trên bản vừa build trong `dist` bằng Chrome hoặc Edge ẩn. Có thể đặt `CHROME_PATH` nếu trình duyệt nằm ở vị trí khác. Bài này dùng API giả lập trên máy để thử tải chậm, lỗi kết nối sau khi lưu và tắt nhắc hạn khi kênh email gặp sự cố.
 
 Bài API cần cụm PostgreSQL local đang chạy và các cổng 5191–5193 trống. Nó tạo database tạm, dùng SMTP và SMS giả lập, sau đó dọn dữ liệu thử. Kiểm tra [tiến trình API](https://127.0.0.1:5189/api/health) và [kết nối database](https://127.0.0.1:5189/api/health/database) khi chạy ứng dụng.
 

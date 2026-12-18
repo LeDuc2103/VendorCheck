@@ -1,5 +1,6 @@
 import {mockDelivery} from './mock-delivery.ts'
 import {execFileSync} from 'node:child_process'
+import {readFileSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {test, before, after} from 'node:test'
 import assert from 'node:assert/strict'
@@ -1038,7 +1039,24 @@ test('đảo giao dịch thanh toán ghi sai: tách quyền duyệt, mở lại 
   assert.ok(events.some((e:any)=>e.tenantId===tid&&e.reason===auditReason&&e.action==='Yêu cầu xuất báo cáo công nợ'))
 })
 
-test('nhắc công nợ qua email theo ngày Việt Nam, đúng người, không gửi trùng',async()=>{
+test('lịch Vercel gọi đúng API lúc 8 giờ Việt Nam và từ chối yêu cầu thiếu quyền',async()=>{
+  const config=JSON.parse(readFileSync(new URL('../vercel.json',import.meta.url),'utf8'))
+  const matching=config.crons.filter((c:{path:string})=>c.path==='/api/cron/payable-reminders')
+  assert.equal(matching.length,1)
+  assert.equal(matching[0].schedule,'0 1 * * *')
+  const url=api+'/cron/payable-reminders'
+  const key=process.env.CRON_SECRET!
+  assert.ok(key.length>=32)
+  const wrong=key.slice(0,-1)+(key.endsWith('0')?'1':'0')
+  for(const authorization of ['','Bearer '+wrong,'Basic '+key]){
+    const result=await fetch(url,{headers:{Authorization:authorization,Cookie:admin}})
+    assert.equal(result.status,401)
+    assert.match(result.headers.get('cache-control')??'',/no-store/)
+  }
+  assert.equal(delivery.reminders.length,0)
+})
+
+test('nhắc công nợ qua email theo ngày Việt Nam, đúng người, không gửi trùng',async t=>{
   const route='payables/reminders'
   const trigger=(secret?:string,session='')=>fetch(api+'/cron/payable-reminders',{
     headers:{Cookie:session,...(secret?{Authorization:'Bearer '+secret}:{})},signal:AbortSignal.timeout(20000)
@@ -1050,9 +1068,10 @@ test('nhắc công nợ qua email theo ngày Việt Nam, đúng người, không
     const vid=(await post(path+'/vendors',{code:'PRIVATE',name:'Nhà thầu bí mật'})).vendorId
     const member=async(workRole:string)=>{
       const u=await post(path+'/users',{email:crypto.randomUUID()+'@example.invalid',phone,workRole})
-      const session=await login(u.email,u.password,crypto.randomUUID())
+      const permanent=crypto.randomUUID()
+      const session=await login(u.email,u.password,permanent)
       const preference=async(enabled?:boolean)=>(await request(route,session,enabled===undefined?undefined:{enabled})).json()
-      return {...u,session,preference}
+      return {...u,session,preference,permanent}
     }
     const owner=await member('Owner'), manager=await member('Manager')
     const today=(await owner.preference()).today
@@ -1068,12 +1087,31 @@ test('nhắc công nợ qua email theo ngày Việt Nam, đúng người, không
       await request(review,manager.session,{action:'approve',from:'Confirmed',dueDate:offset===undefined?undefined:day(offset)})
       return runId
     }
-    return {path,owner,manager,today,member,add}
+    return {path,owner,manager,today,day,member,add}
   }
   const a=await create('Doanh nghiệp A')
   const b=await create('Doanh nghiệp B')
   const acc=await a.member('Accountant')
   const rec=await a.member('Reconciler')
+  assert.equal(a.today,new Date(Date.now()+7*3600000).toISOString().slice(0,10))
+  await t.test('cài đặt chỉ nhận boolean, không đổi người nhận hay cho phép thao tác từ nguồn khác',async()=>{
+    await request(route,admin,{enabled:true},403)
+    await request(route,rec.session,undefined,403)
+    await request(route,'',{enabled:true},401)
+    for(const enabled of [null,1,'true',{}]) await request(route,acc.session,{enabled},400)
+    await request(route,acc.session,{enabled:true,userId:a.owner.userId},400)
+    const submit=(body:string,origin:string)=>fetch(api+'/v1/'+route,{
+      method:'POST',headers:{...headers(),Cookie:acc.session,Origin:origin},body
+    })
+    assert.equal((await submit('{"enabled":true,"enabled":false}','https://127.0.0.1:5191')).status,400)
+    assert.equal((await submit('{"enabled":true}','https://example.invalid')).status,403)
+    const state=await acc.preference()
+    assert.equal(state.enabled,false)
+    assert.equal(state.configured,true)
+    assert.equal(state.local,true)
+    assert.equal(state.status,null)
+    assert.equal(state.sentAt,null)
+  })
   await request(route,admin,undefined,403)
   await request(route,'',undefined,401)
   await request(route,rec.session,{enabled:true},403)
@@ -1100,15 +1138,30 @@ test('nhắc công nợ qua email theo ngày Việt Nam, đúng người, không
   await b.add(0)
   assert.deepEqual((await acc.preference()).summary,{overdue:1,dueToday:1,upcoming:2,count:4})
   assert.deepEqual((await b.owner.preference()).summary,{overdue:0,dueToday:1,upcoming:0,count:1})
-  const simultaneous=await Promise.all([dispatch(),dispatch()])
-  assert.deepEqual(simultaneous.map(r=>r.status),[200,200])
+  await t.test('chỉ GET có khóa đúng được phép kích gửi khi có kỳ cần nhắc',async()=>{
+    // Methods outside the controller route reach MapFallback in Program.cs.
+    for(const method of ['HEAD','POST']){
+      const response=await fetch(api+'/cron/payable-reminders',{method,
+        headers:{'X-VendorCheck':'1',Authorization:'Bearer '+process.env.CRON_SECRET}})
+      assert.equal(response.status,404,method+' returned '+response.status)
+    }
+    assert.equal((await trigger(undefined,acc.session)).status,401)
+    assert.equal(delivery.reminders.length,0)
+    assert.equal((await acc.preference()).attemptDay,null)
+    assert.equal((await b.owner.preference()).attemptDay,null)
+  })
+  const simultaneous=await Promise.all(Array.from({length:8},dispatch))
+  for(const r of simultaneous) assert.equal(r.status,200)
   const results=await Promise.all(simultaneous.map(r=>r.json()))
-  assert.equal(results[0].sent+results[1].sent,2)
+  assert.equal(results.reduce((sum,r)=>sum+r.sent,0),2)
   assert.deepEqual(delivery.reminders.map(m=>m.to).sort(),[acc.email,b.owner.email].sort())
   const first=delivery.reminders.find(m=>m.to===acc.email)!.body
   assert.match(first,/Đã quá hạn · 1 kỳ/)
   assert.match(first,/Đến hạn hôm nay · 1 kỳ/)
   assert.match(first,/Đến hạn trong 7 ngày tới · 2 kỳ/)
+  assert.match(first,/mở mục Công nợ/)
+  assert.match(first,/Tắt nhắc hạn/)
+  assert.ok(first.includes(a.day(7).split('-').reverse().join('/')))
   assert.doesNotMatch(first,/PRIVATE|bí mật|HIDDEN|123456|123\.456|@/)
   assert.match(delivery.reminders.find(m=>m.to===b.owner.email)!.body,/Đã quá hạn · 0 kỳ/)
   const state=await acc.preference()
@@ -1117,6 +1170,7 @@ test('nhắc công nợ qua email theo ngày Việt Nam, đúng người, không
   assert.ok(state.sentAt)
   await acc.preference(false)
   await acc.preference(true)
+  assert.equal((await acc.preference()).sentAt,state.sentAt)
   await a.manager.preference(true)
   await post('users/'+a.manager.userId+'/work-role',{workRole:'Reconciler'})
   await b.manager.preference(true)
@@ -1143,4 +1197,84 @@ test('nhắc công nợ qua email theo ngày Việt Nam, đúng người, không
         UPDATE "Users" SET "ReminderAttemptDay"="ReminderAttemptDay"-1 WHERE "UserId"='${acc.userId}'; COMMIT;`})
   assert.deepEqual(await (await dispatch()).json(),{sent:1,failed:0})
   assert.equal(delivery.reminders.at(-1)!.to,acc.email)
+
+  await t.test('đổi hạn, đảo khoản đã tất toán và trả đủ lại cập nhật đúng số kỳ',async()=>{
+    const c=await create('Đổi hạn và đảo thanh toán')
+    const id=await c.add(8)
+    const path='payables/'+id
+    await c.owner.preference(true)
+    assert.equal((await c.owner.preference()).summary.count,0)
+    assert.deepEqual(await (await dispatch()).json(),{sent:0,failed:0})
+    for(const [offset,group] of [[7,'upcoming'],[0,'dueToday'],[-1,'overdue']] as const){
+      await request(path+'/due-date',c.manager.session,{dueDate:c.day(offset)})
+      const {summary}=await c.owner.preference()
+      assert.equal(summary.count,1)
+      assert.equal(summary[group],1)
+    }
+    const payment={amount:'123456',reference:'REOPEN',expectedSequence:0}
+    await request(path+'/payments',c.owner.session,payment)
+    const reversal=await (await request(path+'/reversals',c.owner.session,
+      {targetSequence:1,reason:'Kiểm tra kỳ đã tất toán'})).json()
+    assert.equal((await c.owner.preference()).summary.count,0)
+    assert.deepEqual(await (await dispatch()).json(),{sent:0,failed:0})
+    await request(path+'/reversals/'+reversal.reversalId+'/decide',c.manager.session,{action:'approve'})
+    assert.equal((await c.owner.preference()).summary.overdue,1)
+    assert.deepEqual(await (await dispatch()).json(),{sent:1,failed:0})
+    assert.equal(delivery.reminders.at(-1)!.to,c.owner.email)
+    await request(path+'/payments',c.owner.session,{...payment,expectedSequence:2})
+    assert.equal((await c.owner.preference()).summary.count,0)
+  })
+
+  await t.test('SMTP từ chối hoặc ngắt sau DATA không gửi lặp và không cản hộp thư khác',async()=>{
+    const c=await create('Ba hộp thư cùng doanh nghiệp')
+    const accountant=await c.member('Accountant')
+    await c.add(0)
+    for(const u of [c.owner,c.manager,accountant]) await u.preference(true)
+    const before=delivery.reminders.length
+    delivery.rejectReminders.add(c.owner.email)
+    delivery.disconnectAfterData.add(accountant.email)
+    try{
+      const result=await dispatch()
+      assert.equal(result.status,502)
+      assert.deepEqual(await result.json(),{sent:1,failed:2})
+    }finally{
+      delivery.rejectReminders.delete(c.owner.email)
+      delivery.disconnectAfterData.delete(accountant.email)
+    }
+    for(const u of [c.owner,accountant]){
+      const status=await u.preference()
+      assert.equal(status.status,'Failed')
+      assert.equal(status.attemptDay,c.today)
+      assert.equal(status.sentAt,null)
+      await u.preference(false)
+      await u.preference(true)
+    }
+    assert.equal((await c.manager.preference()).status,'Sent')
+    assert.deepEqual(await (await dispatch()).json(),{sent:0,failed:0})
+    assert.deepEqual(delivery.reminders.slice(before).map(m=>m.to).sort(),[c.manager.email,accountant.email].sort())
+  })
+
+  await t.test('đăng xuất vẫn nhận, mật khẩu tạm dừng nhận, ngày cuối gói vẫn gửi',async()=>{
+    const c=await create('Kiểm tra hiệu lực tài khoản')
+    await c.add(1)
+    await c.manager.preference(true)
+    await c.owner.preference(true)
+    await request('auth/logout',c.manager.session,{},204)
+    await request(route,c.manager.session,undefined,401)
+    const reset=await post('users/'+c.owner.userId+'/reset')
+    await request(route,c.owner.session,{enabled:false},401)
+    await post(c.path+'/access',{accessUntil:c.today})
+    assert.deepEqual(await (await dispatch()).json(),{sent:1,failed:0})
+    assert.equal(delivery.reminders.at(-1)!.to,c.manager.email)
+    const manager=await login(c.manager.email,c.manager.permanent)
+    const status=await (await request(route,manager)).json()
+    assert.equal(status.enabled,true)
+    assert.equal(status.status,'Sent')
+    const owner=await login(c.owner.email,reset.password,crypto.randomUUID())
+    const skipped=await (await request(route,owner)).json()
+    assert.equal(skipped.enabled,true)
+    assert.equal(skipped.attemptDay,null)
+    assert.deepEqual(await (await dispatch()).json(),{sent:1,failed:0})
+    assert.equal(delivery.reminders.at(-1)!.to,c.owner.email)
+  })
 })

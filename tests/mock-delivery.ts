@@ -16,6 +16,7 @@ export async function mockDelivery(){
   const messages:{channel:string,to:string,code:string,purge:boolean}[]=[]
   const reminders:{to:string,body:string}[]=[]
   const rejectReminders=new Set<string>()
+  const disconnectAfterData=new Set<string>()
   function deliver(channel:string,to:string,body:string){
     const code=/VendorCheck: ([0-9]{6}) /.exec(body)?.[1]
     assert.ok(code)
@@ -39,6 +40,8 @@ export async function mockDelivery(){
             if(rejectReminders.has(to)){write('550 refused');continue}
             const body=Buffer.from(content.slice(content.indexOf('\n\n')+2),'base64').toString('utf8')
             reminders.push({to,body})
+            // Delivery may have succeeded even if the sender never receives the final SMTP reply.
+            if(disconnectAfterData.has(to)){client.end();return}
             write('250 accepted')
             continue
           }
@@ -97,5 +100,5 @@ export async function mockDelivery(){
   })
   await once(mail.listen(5192,'127.0.0.1'),'listening')
   try {await once(sms.listen(5193,'127.0.0.1'),'listening')} catch(e){mail.close();throw e}
-  return {messages,reminders,rejectReminders,close(){mail.close();sms.close();sms.closeAllConnections()}}
+  return {messages,reminders,rejectReminders,disconnectAfterData,close(){mail.close();sms.close();sms.closeAllConnections()}}
 }
