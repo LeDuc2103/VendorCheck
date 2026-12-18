@@ -888,3 +888,152 @@ test('lưu 10.000 cặp mã dài nén gzip thành công và chặn nén lỗi ho
   })
   assert.equal(tooLarge.status,413)
 })
+
+test('đảo giao dịch thanh toán ghi sai: tách quyền duyệt, mở lại kỳ đã tất toán, tái sử dụng chứng từ và nhật ký admin',async()=>{
+  const tid=(await post('companies',{name:'Reversal Co',plan:'Basic',accessUntil:'2099-12-31'})).tenantId
+  const vid=(await post('companies/'+tid+'/vendors',{code:'VREV',name:'Nhà thầu Đảo'})).vendorId
+  const mk=async(role:string)=>{
+    const u=await post('companies/'+tid+'/users',{email:role.toLowerCase()+crypto.randomUUID()+'@example.invalid',phone,workRole:role})
+    return {id:u.userId,email:u.email,session:await login(u.email,u.password,crypto.randomUUID())}
+  }
+  const own=await mk('Owner')
+  const rec=await mk('Reconciler')
+  const mgr=await mk('Manager')
+  const acc=await mk('Accountant')
+
+  const saved=await (await request('reconciliations?vendorId='+vid+'&month=2026-12-01',rec.session,
+    {factory:[{...basic,row:2,amount:570000}],vendor:[{...basic,row:2,amount:570000}]})).json()
+  await request('reconciliations/'+saved.runId+'/approval',rec.session,{action:'confirm',from:'Pending',amount:'570000',note:'Chốt số tiền 570.000đ'})
+  await request('reconciliations/'+saved.runId+'/approval',own.session,{action:'approve',from:'Confirmed',dueDate:'2026-12-30'})
+
+  // Accountant settles 570,000 in two tranches: #1 250,000 (mistyped) UNC-001, #2 320,000 UNC-002 -> Paid!
+  await request('payables/'+saved.runId+'/payments',acc.session,{amount:'250000',reference:'UNC-001',expectedSequence:0,paidDate:'2026-12-10'})
+  const settled=await (await request('payables/'+saved.runId+'/payments',acc.session,{amount:'320000',reference:'UNC-002',expectedSequence:1,paidDate:'2026-12-11'})).json()
+  assert.equal(settled.state,'Paid')
+  assert.equal(settled.status,'Paid')
+
+  // Validation: Reconciler/Manager cannot request reversal; short reason rejected
+  await request('payables/'+saved.runId+'/reversals',rec.session,{targetSequence:1,reason:'Lý do hợp lệ đủ dài'},403)
+  await request('payables/'+saved.runId+'/reversals',mgr.session,{targetSequence:1,reason:'Lý do hợp lệ đủ dài'},403)
+  await request('payables/'+saved.runId+'/reversals',acc.session,{targetSequence:1,reason:'ngắn'},400)
+  await request('payables/'+saved.runId+'/reversals',acc.session,{targetSequence:1,reason:'abc😀'},400)
+  await request('payables/'+saved.runId+'/reversals',cookie,{targetSequence:1,reason:'Kiểm tra khác doanh nghiệp'},404)
+
+  // Accountant requests reversal #1 -> Manager rejects -> Accountant requests again & cancels own request
+  const r1=await (await request('payables/'+saved.runId+'/reversals',acc.session,{targetSequence:1,reason:'Ghi nhầm 250.000đ thay vì 200.000đ'})).json()
+  assert.equal(r1.status,'Pending')
+  await request('payables/'+saved.runId+'/reversals',own.session,{targetSequence:2,reason:'Thử tạo yêu cầu song song'},409)
+  await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',acc.session,{action:'approve'},403)
+  await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',mgr.session,{action:'reject',note:'ngắn'},400)
+  await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',mgr.session,{action:'reject',note:'abc😀'},400)
+  await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',mgr.session,{action:'reject',note:'Cần đối chiếu sao kê ngân hàng trước'})
+  await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',own.session,{action:'approve'},409)
+
+  const r2=await (await request('payables/'+saved.runId+'/reversals',acc.session,{targetSequence:1,reason:'Bấm nhầm đợt cần rút lại'})).json()
+  await request('payables/'+saved.runId+'/reversals/'+r2.reversalId+'/decide',own.session,{action:'cancel'},403)
+  await request('payables/'+saved.runId+'/reversals/'+r2.reversalId+'/decide',acc.session,{action:'cancel',note:'Rút yêu cầu'})
+
+  // Accountant requests reversal of #1 again -> Manager approves -> reopens Paid payable to Partial (320,000 / 570,000)!
+  const reason='Ghi nhầm 250.000đ thay vì 200.000đ'.padEnd(300,'x')
+  const note='Đã kiểm tra sao kê'.padEnd(300,'y')
+  const r3=await (await request('payables/'+saved.runId+'/reversals',acc.session,{targetSequence:1,reason})).json()
+  const decisions=await Promise.all([mgr,own].map(actor=>fetch(api+'/v1/payables/'+saved.runId+'/reversals/'+r3.reversalId+'/decide',{
+    method:'POST',headers:{...headers(),Cookie:actor.session},body:JSON.stringify({action:'approve',note}),
+    signal:AbortSignal.timeout(10000)
+  })))
+  assert.deepEqual(decisions.map(r=>r.status).sort(),[200,409])
+  assert.equal((await decisions.find(r=>r.status===409)!.json()).code,'already_resolved')
+  const approved=await decisions.find(r=>r.ok)!.json()
+  assert.equal(approved.status,'Approved')
+  assert.equal(approved.reversalSequence,3)
+  assert.equal(approved.paidAmount,'320000')
+  assert.equal(approved.remainingAmount,'250000')
+  assert.equal(approved.payableStatus,'Partial')
+  const reopened=await (await request('payables/'+saved.runId,acc.session)).json()
+  assert.equal(reopened.item.paidAt,null)
+  assert.equal(reopened.item.totalAmount,'570000')
+  assert.equal(reopened.item.paymentCount,1)
+  assert.equal(reopened.item.ledgerCount,3)
+  assert.equal(reopened.item.lastPaidDate,'2026-12-11')
+  assert.equal(reopened.payments[0].reversedBySequence,3)
+  assert.equal(reopened.payments[2].amount,'-250000')
+  assert.equal(reopened.payments[2].reversalReason,reason)
+  assert.equal(reopened.payments[2].reversalDecisionNote,note)
+  assert.equal(reopened.payments[2].actorId,reopened.reversals[0].resolvedById)
+  const locked=await request('reconciliations?vendorId='+vid+'&month=2026-12-01',rec.session,
+    {factory:[{...basic,row:2,amount:570000}],vendor:[{...basic,row:2,amount:570000}]},409)
+  assert.equal((await locked.json()).code,'period_locked')
+
+  // Cannot reverse #1 again or reverse the reversal row #3
+  await request('payables/'+saved.runId+'/reversals',acc.session,{targetSequence:1,reason:'Thử đảo lần hai'},409)
+  await request('payables/'+saved.runId+'/reversals',acc.session,{targetSequence:3,reason:'Thử đảo bút toán đảo'},400)
+
+  // Original recorder (Owner) cannot approve reversal requested by Accountant on Owner's own payment
+  const saved2=await (await request('reconciliations?vendorId='+vid+'&month=2026-11-01',rec.session,
+    {factory:[{...basic,row:2,amount:300000}],vendor:[{...basic,row:2,amount:300000}]})).json()
+  await request('reconciliations/'+saved2.runId+'/approval',rec.session,{action:'confirm',from:'Pending',amount:'300000',note:'Chốt 300.000đ'})
+  await request('reconciliations/'+saved2.runId+'/approval',mgr.session,{action:'approve',from:'Confirmed'})
+  await request('payables/'+saved2.runId+'/payments',own.session,{amount:'100000',reference:'OWN-1',expectedSequence:0,paidDate:'2026-12-10'})
+  const rOwn=await (await request('payables/'+saved2.runId+'/reversals',acc.session,{targetSequence:1,reason:'Chủ DN ghi nhầm đợt thanh toán'})).json()
+  // While reversal is pending, new payments on BOTH Payables and Approvals routes are blocked (409)
+  const blockedPartial=await request('payables/'+saved2.runId+'/payments',acc.session,{amount:'50000',reference:'BLK-1',expectedSequence:1,paidDate:'2026-12-10'},409)
+  const blockedFull=await request('reconciliations/'+saved2.runId+'/approval',acc.session,{action:'pay',from:'Approved',reference:'BLK-2',expectedSequence:1},409)
+  for(const blocked of [blockedPartial,blockedFull]) assert.equal((await blocked.json()).code,'pending_reversal')
+  await request('payables/'+saved2.runId+'/reversals/'+rOwn.reversalId+'/decide',own.session,{action:'approve'},403)
+  await request('payables/'+saved2.runId+'/reversals/'+rOwn.reversalId+'/decide',own.session,{action:'reject',note:'Thử tự từ chối'},403)
+  await request('payables/'+saved2.runId+'/reversals/'+rOwn.reversalId+'/decide',mgr.session,{action:'approve'})
+  const reviewPath='reconciliations/'+saved2.runId+'/approval'
+  const zeroed=(await (await request(reviewPath,acc.session)).json()).payable
+  assert.equal(zeroed.status,'Unpaid')
+  assert.equal(zeroed.paymentCount,0)
+  assert.equal(zeroed.lastPaidDate,null)
+  assert.equal(zeroed.ledgerCount,2)
+  const pay={action:'pay',from:'Approved',reference:'OWN-1'}
+  await request(reviewPath,acc.session,{...pay,expectedSequence:zeroed.paymentCount},409)
+  await request(reviewPath,acc.session,{...pay,expectedSequence:zeroed.ledgerCount})
+  const ownRequest=await (await request('payables/'+saved2.runId+'/reversals',own.session,
+    {targetSequence:3,reason:'Kiểm tra đảo toàn bộ sau tất toán'})).json()
+  const decide='payables/'+saved2.runId+'/reversals/'+ownRequest.reversalId+'/decide'
+  await request(decide,own.session,{action:'approve'},403)
+  const unpaid=await (await request(decide,mgr.session,{action:'approve'})).json()
+  assert.deepEqual([unpaid.payableStatus,unpaid.paidAmount,unpaid.remainingAmount],['Unpaid','0','300000'])
+
+  // Back on saved (570k): UNC-001 can now be reused! Re-settle via #4 (200k UNC-001) + #5 (50k UNC-003) -> Paid again (Step 5)!
+  const p4=await (await request('payables/'+saved.runId+'/payments',acc.session,{amount:'200000',reference:'UNC-001',expectedSequence:3,paidDate:'2026-12-12'})).json()
+  assert.equal(p4.sequence,4)
+  assert.equal(p4.remainingAmount,'50000')
+  // The final entry was recorded later but actually paid before #4.
+  const p5=await (await request('payables/'+saved.runId+'/payments',acc.session,{amount:'50000',reference:'UNC-003',expectedSequence:4,paidDate:'2026-12-09'})).json()
+  assert.equal(p5.sequence,5)
+  assert.equal(p5.state,'Paid')
+  assert.equal(p5.paidAmount,'570000')
+
+  const approvalDetail=await (await request('reconciliations/'+saved.runId+'/approval',own.session)).json()
+  assert.equal(approvalDetail.payable.lastPaidDate,'2026-12-12')
+  assert.deepEqual(approvalDetail.events.map((e:any)=>e.state),['Pending','Confirmed','Approved','Paid','Approved','Paid'])
+
+  // Admin audit detail & export include reversal trail with exact ledger sum = 570,000
+  const adminDetail=await post('companies/'+tid+'/payables/'+saved.runId,{reason:'Kiểm toán bút toán đảo'})
+  assert.equal(adminDetail.payments.length,5)
+  assert.equal(adminDetail.reversals.length,3)
+  const history=await (await request('reconciliations/'+saved.runId+'?includeContract=true',acc.session)).json()
+  const auditedHistory=await post('companies/'+tid+'/runs/'+saved.runId+'?includeContract=true',{reason:'Kiểm tra lịch sử sau khi đảo'})
+  for(const detail of [history,auditedHistory]){
+    assert.deepEqual(detail.payments,adminDetail.payments)
+    assert.deepEqual(detail.events,approvalDetail.events)
+    assert.equal(detail.payable.paidAmount,'570000')
+  }
+  const netSum=adminDetail.payments.reduce((s:bigint,p:any)=>s+BigInt(p.amount),0n)
+  assert.equal(netSum,570000n)
+  const auditReason='Đối chiếu sổ sau duyệt đảo'
+  const exported=await post('companies/'+tid+'/payables/export',{reason:auditReason})
+  assert.deepEqual(exported.payments.filter((p:any)=>p.runId===saved.runId),adminDetail.payments)
+  assert.deepEqual(exported.reversals.filter((r:any)=>r.runId===saved.runId),adminDetail.reversals)
+  for(const item of exported.items){
+    const rows=exported.payments.filter((p:any)=>p.runId===item.runId)
+    assert.equal(rows.length,item.ledgerCount)
+    assert.equal(rows.reduce((s:bigint,p:any)=>s+BigInt(p.amount),0n),BigInt(item.paidAmount))
+  }
+  const events=(await (await request('admin',admin)).json()).events
+  assert.ok(events.some((e:any)=>e.tenantId===tid&&e.reason===auditReason&&e.action==='Yêu cầu xuất báo cáo công nợ'))
+})

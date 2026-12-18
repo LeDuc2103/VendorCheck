@@ -135,6 +135,8 @@ public sealed class VendorPayment
     public Guid TenantId { get; set; }
     public Guid RunId { get; set; }
     public int Sequence { get; set; }
+    public string Kind { get; set; } = "Payment";
+    public int? ReversesSequence { get; set; }
     public decimal Amount { get; set; }
     public DateOnly PaidDate { get; set; }
     public required string Reference { get; set; }
@@ -143,6 +145,28 @@ public sealed class VendorPayment
     public required string ActorEmail { get; set; }
     public required string WorkRole { get; set; }
     public DateTimeOffset CreatedAt { get; private set; }
+}
+
+public sealed class VendorPaymentReversal
+{
+    public Guid TenantId { get; set; }
+    public Guid ReversalId { get; set; } = Guid.NewGuid();
+    public Guid RunId { get; set; }
+    public int TargetSequence { get; set; }
+    public decimal Amount { get; set; }
+    public required string TargetReference { get; set; }
+    public string Status { get; set; } = "Pending";
+    public required string Reason { get; set; }
+    public Guid RequestedById { get; set; }
+    public required string RequestedByEmail { get; set; }
+    public required string RequestedByRole { get; set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public Guid? ResolvedById { get; set; }
+    public string? ResolvedByEmail { get; set; }
+    public string? ResolvedByRole { get; set; }
+    public string? DecisionNote { get; set; }
+    public int? ReversalSequence { get; set; }
+    public DateTimeOffset? ResolvedAt { get; set; }
 }
 
 public sealed class AdminEvent

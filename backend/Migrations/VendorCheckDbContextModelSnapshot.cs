@@ -198,7 +198,7 @@ namespace VendorCheck.Api.Migrations
 
                     b.ToTable("ApprovalEvents", t =>
                         {
-                            t.HasCheckConstraint("approval_event", "(\"Amount\" IS NULL OR \"Amount\" > 0)\nAND ((\"State\" IN ('Confirmed','Approved','Paid')) = (\"Amount\" IS NOT NULL))\nAND ((\"State\" = 'Paid') = (\"Reference\" IS NOT NULL))\nAND (\"Reference\" IS NULL OR length(btrim(\"Reference\")) > 0)\nAND (\n    (\"State\" = 'Pending' AND \"Step\" = 0 AND \"WorkRole\" IN ('Owner','Reconciler'))\n    OR (\"State\" = 'Returned' AND \"Step\" IN (1,2) AND \"Note\" IS NOT NULL AND length(btrim(\"Note\")) >= 5\n        AND \"WorkRole\" IN ('Owner','Manager'))\n    OR (\"State\" = 'Confirmed' AND \"Step\" = 1 AND \"WorkRole\" IN ('Owner','Reconciler'))\n    OR (\"State\" = 'Approved' AND \"Step\" = 2 AND \"WorkRole\" IN ('Owner','Manager'))\n    OR (\"State\" = 'Paid' AND \"Step\" = 3 AND \"WorkRole\" IN ('Owner','Accountant'))\n)");
+                            t.HasCheckConstraint("approval_event", "(\"Amount\" IS NULL OR \"Amount\" > 0)\nAND ((\"State\" IN ('Confirmed','Approved','Paid')) = (\"Amount\" IS NOT NULL))\nAND ((\"State\" = 'Paid') = (\"Reference\" IS NOT NULL))\nAND (\"Reference\" IS NULL OR length(btrim(\"Reference\")) > 0)\nAND (\n    (\"State\" = 'Pending' AND \"Step\" = 0 AND \"WorkRole\" IN ('Owner','Reconciler'))\n    OR (\"State\" = 'Returned' AND \"Step\" IN (1,2) AND \"Note\" IS NOT NULL AND length(btrim(\"Note\")) >= 5\n        AND \"WorkRole\" IN ('Owner','Manager'))\n    OR (\"State\" = 'Confirmed' AND \"Step\" = 1 AND \"WorkRole\" IN ('Owner','Reconciler'))\n    OR (\"State\" = 'Approved' AND \"Step\" >= 2 AND \"Step\" % 2 = 0 AND \"WorkRole\" IN ('Owner','Manager'))\n    OR (\"State\" = 'Paid' AND \"Step\" >= 3 AND \"Step\" % 2 = 1 AND \"WorkRole\" IN ('Owner','Accountant'))\n)");
                         });
                 });
 
@@ -621,6 +621,13 @@ namespace VendorCheck.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasDefaultValueSql("clock_timestamp()");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Payment");
+
                     b.Property<string>("Note")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
@@ -633,6 +640,9 @@ namespace VendorCheck.Api.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<int?>("ReversesSequence")
+                        .HasColumnType("integer");
+
                     b.Property<string>("WorkRole")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -640,9 +650,103 @@ namespace VendorCheck.Api.Migrations
 
                     b.HasKey("TenantId", "RunId", "Sequence");
 
+                    b.HasIndex("TenantId", "RunId", "ReversesSequence")
+                        .IsUnique()
+                        .HasFilter("\"ReversesSequence\" IS NOT NULL");
+
                     b.ToTable("VendorPayments", t =>
                         {
-                            t.HasCheckConstraint("vendor_payment", "\"Sequence\" > 0 AND \"Amount\" > 0\nAND \"PaidDate\" >= DATE '2000-01-01' AND \"PaidDate\" <= DATE '9998-12-31'\nAND length(btrim(\"Reference\")) > 0\nAND (\"Note\" IS NULL OR length(btrim(\"Note\")) > 0)\nAND \"WorkRole\" IN ('Owner','Accountant')");
+                            t.HasCheckConstraint("vendor_payment", "\"Sequence\" > 0\nAND \"PaidDate\" >= DATE '2000-01-01' AND \"PaidDate\" <= DATE '9998-12-31'\nAND length(btrim(\"Reference\")) > 0\nAND (\"Note\" IS NULL OR length(btrim(\"Note\")) > 0)\nAND (\n    (\"Kind\" = 'Payment' AND \"Amount\" > 0 AND \"ReversesSequence\" IS NULL AND \"WorkRole\" IN ('Owner','Accountant'))\n    OR (\"Kind\" = 'Reversal' AND \"Amount\" < 0 AND \"ReversesSequence\" IS NOT NULL\n        AND \"ReversesSequence\" >= 1 AND \"ReversesSequence\" < \"Sequence\" AND \"WorkRole\" IN ('Owner','Manager'))\n)");
+                        });
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.VendorPaymentReversal", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReversalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(22)
+                        .HasColumnType("numeric(22,0)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("clock_timestamp()");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("RequestedByEmail")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<Guid>("RequestedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RequestedByRole")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ResolvedByEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<Guid?>("ResolvedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ResolvedByRole")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("ReversalSequence")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Pending");
+
+                    b.Property<string>("TargetReference")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int>("TargetSequence")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TenantId", "ReversalId");
+
+                    b.HasIndex("TenantId", "RunId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Pending'");
+
+                    b.HasIndex("TenantId", "RunId", "CreatedAt");
+
+                    b.HasIndex("TenantId", "RunId", "TargetSequence");
+
+                    b.ToTable("VendorPaymentReversals", t =>
+                        {
+                            t.HasCheckConstraint("vendor_payment_reversal", "\"TargetSequence\" >= 1 AND \"Amount\" > 0\nAND length(btrim(\"TargetReference\")) > 0\nAND length(btrim(\"Reason\")) >= 5\nAND \"RequestedByRole\" IN ('Owner','Accountant')\nAND (\"DecisionNote\" IS NULL OR length(btrim(\"DecisionNote\")) > 0)\nAND (\n    (\"Status\" = 'Pending' AND \"ResolvedById\" IS NULL AND \"ResolvedByEmail\" IS NULL\n        AND \"ResolvedByRole\" IS NULL AND \"ResolvedAt\" IS NULL AND \"ReversalSequence\" IS NULL)\n    OR (\"Status\" = 'Approved' AND \"ResolvedById\" IS NOT NULL AND \"ResolvedById\" <> \"RequestedById\"\n        AND \"ResolvedByRole\" IN ('Owner','Manager') AND \"ResolvedAt\" IS NOT NULL\n        AND \"ReversalSequence\" IS NOT NULL AND \"ReversalSequence\" > \"TargetSequence\")\n    OR (\"Status\" = 'Rejected' AND \"ResolvedById\" IS NOT NULL AND \"ResolvedById\" <> \"RequestedById\"\n        AND \"ResolvedByRole\" IN ('Owner','Manager') AND \"ResolvedAt\" IS NOT NULL\n        AND \"DecisionNote\" IS NOT NULL AND length(btrim(\"DecisionNote\")) >= 5\n        AND \"ReversalSequence\" IS NULL)\n    OR (\"Status\" = 'Cancelled' AND \"ResolvedById\" = \"RequestedById\"\n        AND \"ResolvedAt\" IS NOT NULL AND \"ReversalSequence\" IS NULL)\n)");
                         });
                 });
 
@@ -719,6 +823,21 @@ namespace VendorCheck.Api.Migrations
                     b.HasOne("VendorCheck.Api.Data.VendorPayable", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.VendorPaymentReversal", b =>
+                {
+                    b.HasOne("VendorCheck.Api.Data.VendorPayable", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VendorCheck.Api.Data.VendorPayment", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "RunId", "TargetSequence")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

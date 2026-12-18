@@ -177,6 +177,7 @@ SELECT json_build_object(
     'runs', (SELECT count(*) FROM public."ReconciliationRuns"),
     'payables', (SELECT count(*) FROM public."VendorPayables"),
     'payments', (SELECT count(*) FROM public."VendorPayments"),
+    'reversals', (SELECT count(*) FROM public."VendorPaymentReversals"),
     'dpKeys', (SELECT count(*) FROM public."DataProtectionKeys")
 )::text;
 "@
@@ -206,7 +207,7 @@ SELECT json_build_object(
         if ($LASTEXITCODE -ne 0 -or !$dstJson) { throw 'Cannot inspect restored temporary Neon database.' }
         $dst = $dstJson | ConvertFrom-Json
 
-        foreach ($prop in @('tables','rls','policies','triggers','migrations','admins','tenants','runs','payables','payments','dpKeys')) {
+        foreach ($prop in @('tables','rls','policies','triggers','migrations','admins','tenants','runs','payables','payments','reversals','dpKeys')) {
             if ($src.$prop -ne $dst.$prop) {
                 throw "Restore mismatch on ${prop}: source=$($src.$prop), restored=$($dst.$prop)"
             }
@@ -218,10 +219,11 @@ SELECT json_build_object(
 BEGIN READ ONLY;
 SELECT "Tenants"."TenantId", "Users"."WorkRole", "Vendors"."Code", "VendorContracts"."ContractId",
        "ReconciliationRuns"."ContractId", "ReconciliationRows"."Night", "ApprovalEvents"."Step",
-       "VendorPayables"."PaidAmount", "VendorPayments"."Sequence", "AdminEvents"."Action",
-       "DataProtectionKeys"."KeyId", "OtpChallenges"."ExpiresAt"
+       "VendorPayables"."PaidAmount", "VendorPayments"."Kind", "VendorPaymentReversals"."Status",
+       "AdminEvents"."Action", "DataProtectionKeys"."KeyId", "OtpChallenges"."ExpiresAt"
 FROM "Tenants", "Users", "Vendors", "VendorContracts", "ReconciliationRuns", "ReconciliationRows",
-     "ApprovalEvents", "VendorPayables", "VendorPayments", "AdminEvents", "DataProtectionKeys", "OtpChallenges" LIMIT 0;
+     "ApprovalEvents", "VendorPayables", "VendorPayments", "VendorPaymentReversals",
+     "AdminEvents", "DataProtectionKeys", "OtpChallenges" LIMIT 0;
 SELECT count(*) FROM public."Users";
 ROLLBACK;
 "@ | psql $tempAppUrl -X -qAt -v ON_ERROR_STOP=1

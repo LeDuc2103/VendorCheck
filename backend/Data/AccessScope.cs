@@ -21,10 +21,11 @@ public static class AccessScope
             WHERE "TenantId"={id} AND "VendorId"={vendorId} AND ({includeArchived} OR NOT "IsArchived") FOR UPDATE
             """).SingleOrDefaultAsync();
 
-    public static async Task<IDbContextTransaction> BeginAdmin(this VendorCheckDbContext db, Account actor)
+    public static async Task<IDbContextTransaction> BeginAdmin(this VendorCheckDbContext db, Account actor,
+        System.Data.IsolationLevel isolation = System.Data.IsolationLevel.ReadCommitted)
     {
         if (actor.Role != "Admin") throw new UnauthorizedAccessException();
-        var tx = await db.Database.BeginTransactionAsync();
+        var tx = await db.Database.BeginTransactionAsync(isolation);
         await db.SetEmail(actor.Email);
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT set_config('vendorcheck.admin_id', {actor.UserId.ToString()}, true), set_config('vendorcheck.admin_revision', {actor.Revision.ToString()}, true)");

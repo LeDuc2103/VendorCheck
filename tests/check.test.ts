@@ -1,6 +1,6 @@
 import {actionsFor,latestRuns,settlement,type ReviewInfo} from '../frontend/approval.ts'
 import {costSeries,parseThreshold,type Cost} from '../frontend/costs.ts'
-import {analyzePayables,classifyPayable,dueLabel,filterPayables,parsePaymentAmount,paymentReferenceError,selectedPayable,type PayableItem,type PaymentTranche} from '../frontend/payables.ts'
+import {analyzePayables,canApproveReversal,classifyPayable,dueLabel,filterPayables,parsePaymentAmount,paymentReferenceError,selectedPayable,type PayableItem,type PaymentTranche} from '../frontend/payables.ts'
 import {compareVersions} from '../frontend/versions.ts'
 import {payableReport,versionReport} from '../frontend/excel.ts'
 import ExcelJS from 'exceljs'
@@ -424,4 +424,62 @@ test('nén gzip dữ liệu 10.000 dòng mã dài dưới ngưỡng 4,5 MB cloud
   assert.ok(blockedStatus.rawBytes>MAX_DECOMPRESSED_LIMIT)
   assert.equal(blockedStatus.level,'blocked')
   await assert.rejects(()=>encodeUploadBody({factory:compactRows(huge),vendor:compactRows(huge)},true),/vượt giới hạn tối đa/)
+})
+
+test('bút toán đảo thanh toán: tách quyền duyệt, tái sử dụng chứng từ sau đảo và tổng cột Excel khớp số dư',async()=>{
+  const rev={status:'Pending' as const,requestedById:'u-req',originalActorId:'u-rec'}
+  assert.equal(canApproveReversal(rev,'Accountant','u-other'),false)
+  assert.equal(canApproveReversal(rev,'Reconciler','u-other'),false)
+  assert.equal(canApproveReversal(rev,'Owner','u-req'),false)
+  assert.equal(canApproveReversal(rev,'Manager','u-rec'),false)
+  assert.equal(canApproveReversal(rev,'Manager','u-mgr'),true)
+  assert.equal(canApproveReversal(rev,'Owner','u-own'),true)
+  assert.equal(canApproveReversal({...rev,status:'Approved'},'Owner','u-own'),false)
+
+  const payments:PaymentTranche[]=[
+    {runId:'r1',sequence:1,kind:'Payment',reversedBySequence:3,amount:'250000',paidDate:'2026-12-10',reference:'UNC-001',
+      note:'Ghi nham',actorId:'u-acc',actorEmail:'acc@example.invalid',workRole:'Accountant',createdAt:'2026-12-10T01:00:00Z'},
+    {runId:'r1',sequence:2,kind:'Payment',reversedBySequence:null,amount:'320000',paidDate:'2026-12-11',reference:'UNC-002',
+      note:null,actorId:'u-acc',actorEmail:'acc@example.invalid',workRole:'Accountant',createdAt:'2026-12-11T01:00:00Z'},
+    {runId:'r1',sequence:3,kind:'Reversal',reversesSequence:1,amount:'-250000',paidDate:'2026-12-12',reference:'UNC-001',
+      note:'Đảo đợt #1: Ghi nhầm 250k',actorId:'u-mgr',actorEmail:'mgr@example.invalid',workRole:'Manager',createdAt:'2026-12-12T01:00:00Z',
+      requestedByEmail:'acc@example.invalid',requestedByRole:'Accountant',
+      reversalReason:'Ghi nhầm 250k'.padEnd(300,'x'),reversalDecisionNote:'Đã đối chiếu'.padEnd(300,'y')},
+    {runId:'r1',sequence:4,kind:'Payment',reversedBySequence:null,amount:'200000',paidDate:'2026-12-12',reference:'UNC-001',
+      note:'Ghi lại đúng',actorId:'u-acc',actorEmail:'acc@example.invalid',workRole:'Accountant',createdAt:'2026-12-12T02:00:00Z'}
+  ]
+  // UNC-001 on reversed tranche #1 does not conflict; active tranche #4 does; UNC-002 active conflicts.
+  assert.equal(paymentReferenceError('UNC-001',payments.slice(0,3)),null)
+  assert.match(paymentReferenceError('unc-001',payments)??'',/đợt #4/)
+  assert.match(paymentReferenceError('UNC-002',payments)??'',/đợt #2/)
+
+  const item:PayableItem={
+    runId:'r1',vendorId:'v1',vendor:'Nhà thầu Alpha',code:'V-ALPHA',vendorArchived:false,
+    month:'2026-12-01',version:1,totalAmount:'570000',paidAmount:'520000',remainingAmount:'50000',
+    paymentCount:2,ledgerCount:4,reversalCount:1,hasPendingReversal:true,
+    dueDate:'2026-12-30',approvedAt:'2026-12-05T00:00:00Z',paidAt:null,lastPaidDate:'2026-12-12',status:'Partial'
+  }
+  const analysis=analyzePayables([item],'2026-12-17')
+  assert.equal(analysis.totals.pendingReversalCount,1)
+  assert.equal(filterPayables(analysis.views,'pendingReversal','','').length,1)
+
+  const book=payableReport([item],payments,'2026-12-17','Công ty thử')
+  const opened=new ExcelJS.Workbook()
+  await opened.xlsx.load(await book.xlsx.writeBuffer())
+  const hist=opened.getWorksheet('Lịch sử thanh toán')!
+  assert.equal(hist.rowCount,5)
+  let sum=0
+  for(let r=2;r<=5;r++) sum+=Number(hist.getCell(r,7).value)
+  assert.equal(sum,520000)
+  const kinds=Array.from({length:4},(_,i)=>String(hist.getCell(i+2,13).value))
+  assert.ok(kinds.includes('Bút toán đảo'))
+  const refs=Array.from({length:4},(_,i)=>String(hist.getCell(i+2,14).value))
+  assert.ok(refs.some(s=>s.includes('Đảo đợt #1')))
+  assert.ok(refs.some(s=>s.includes('Đã hủy/đảo bởi đợt #3')))
+  const revRow=hist.getRow(kinds.indexOf('Bút toán đảo')+2)
+  assert.equal(revRow.getCell(10).value,'mgr@example.invalid')
+  assert.equal(revRow.getCell(15).value,'acc@example.invalid (Kế toán)')
+  assert.equal(revRow.getCell(16).value,payments[2].reversalReason)
+  assert.equal(revRow.getCell(17).value,payments[2].reversalDecisionNote)
+  assert.equal(opened.getWorksheet('Chi tiết công nợ')!.getCell('P2').value,'Có')
 })

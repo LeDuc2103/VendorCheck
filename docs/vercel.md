@@ -8,7 +8,7 @@ VendorCheck hỗ trợ hai chế độ độc lập trong cùng một mã nguồ
 
 - Push lên nhánh phụ (ví dụ `feat/...`) hoặc tạo Pull Request → Vercel tự build một **Preview URL** riêng để anh kiểm tra trước khi gộp.
 - Push hoặc merge vào `main` → Vercel tự build và cập nhật **Production URL**.
-- Chạy `powershell.exe -NoProfile -File backend/cloud-init.ps1 -Migrate` từ máy local sau khi thêm migration EF Core mới.
+- Chạy `powershell.exe -NoProfile -File backend/cloud-init.ps1 -Migrate` từ máy local sau khi thêm migration EF Core mới. Áp dụng `20261217095128_PaymentReversals` trước khi phát hành API đảo thanh toán để tạo bảng `VendorPaymentReversals` và bổ sung `Kind`, `ReversesSequence` cho `VendorPayments`.
 
 ## Biến môi trường trên Vercel
 
@@ -38,7 +38,7 @@ Sau khi cấu hình biến OTP email trên Vercel, mở trang Vercel bằng `adm
 
 ## Khôi phục Neon, xoay khóa `AUTH_SECRET` và khôi phục Admin
 
-- **Kiểm thử sao lưu & phục hồi cô lập trên Neon** (dữ liệu đi qua bộ nhớ, không ghi file dump xuống đĩa, tự lọc phần `public` / `cloud_admin` do Neon quản lý, kiểm tra đủ 13 bảng, 12 bảng `FORCE RLS`, 17 chính sách, 6 trigger và quyền hạn chế của `vendorcheck_app`, rồi tự xóa database tạm):
+- **Kiểm thử sao lưu và phục hồi cô lập trên Neon** bằng lệnh dưới đây. Công cụ giữ bản sao trong bộ nhớ, lọc phần `public` và `cloud_admin` do Neon quản lý, đối chiếu bản phục hồi với nguồn rồi xóa database tạm. Sau migration `PaymentReversals`, kết quả dự kiến là 14 bảng (kể cả `__EFMigrationsHistory`), 13 bảng `FORCE RLS`, 18 chính sách, 7 trigger và 10 migration. Công cụ cũng đối chiếu số yêu cầu đảo và kiểm tra quyền hạn chế của `vendorcheck_app` khi có `VC_APP_DATABASE_URL`.
   ```powershell
   powershell.exe -NoProfile -File backend/cloud-init.ps1 -VerifyRestore
   ```

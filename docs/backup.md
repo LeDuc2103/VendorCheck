@@ -21,7 +21,7 @@ powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 now
 powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 verify
 ```
 
-`verify` đọc bản gần nhất, khôi phục bằng một giao dịch trên database riêng, kiểm tra mười hai bảng ứng dụng có Row Level Security và một tài khoản Admin. Mười hai bảng bao gồm `ApprovalEvents`, `VendorPayables`, `VendorPayments`, `DataProtectionKeys` và `OtpChallenges`. Với bản sao cũ, công cụ tự nhận diện mốc mười bảng (công nợ), tám bảng (phê duyệt), bảy bảng (hợp đồng) hoặc sáu bảng ban đầu. Sau đó công cụ dọn đúng database tạm. Muốn chỉ định bản cũ, thêm `-Archive` và tên file trong thư mục sao lưu.
+`verify` đọc bản gần nhất, khôi phục bằng một giao dịch trên database riêng và kiểm tra có đúng một tài khoản Admin. Từ migration `20261217095128_PaymentReversals`, công cụ kiểm tra 13 bảng ứng dụng có Row Level Security, gồm cả `VendorPaymentReversals` lưu yêu cầu đảo và `VendorPayments` lưu các đợt thanh toán cùng bút toán đảo. Với bản sao cũ, công cụ tự nhận diện mốc 12 bảng (CloudRuntime), 10 bảng (công nợ), 8 bảng (phê duyệt), 7 bảng (hợp đồng) hoặc 6 bảng ban đầu. Sau đó công cụ dọn đúng database tạm. Muốn chỉ định bản cũ, thêm `-Archive` và tên file trong thư mục sao lưu.
 
 ## Giữ một bản phục hồi để điều tra
 

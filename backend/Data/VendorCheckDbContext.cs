@@ -7,6 +7,7 @@ public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> 
     public DbSet<ApprovalEvent> ApprovalEvents => Set<ApprovalEvent>();
     public DbSet<VendorPayable> VendorPayables => Set<VendorPayable>();
     public DbSet<VendorPayment> VendorPayments => Set<VendorPayment>();
+    public DbSet<VendorPaymentReversal> VendorPaymentReversals => Set<VendorPaymentReversal>();
     public DbSet<AdminEvent> AdminEvents => Set<AdminEvent>();
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
     public DbSet<OtpChallengeRow> OtpChallenges => Set<OtpChallengeRow>();
@@ -145,8 +146,8 @@ public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> 
                 OR ("State" = 'Returned' AND "Step" IN (1,2) AND "Note" IS NOT NULL AND length(btrim("Note")) >= 5
                     AND "WorkRole" IN ('Owner','Manager'))
                 OR ("State" = 'Confirmed' AND "Step" = 1 AND "WorkRole" IN ('Owner','Reconciler'))
-                OR ("State" = 'Approved' AND "Step" = 2 AND "WorkRole" IN ('Owner','Manager'))
-                OR ("State" = 'Paid' AND "Step" = 3 AND "WorkRole" IN ('Owner','Accountant'))
+                OR ("State" = 'Approved' AND "Step" >= 2 AND "Step" % 2 = 0 AND "WorkRole" IN ('Owner','Manager'))
+                OR ("State" = 'Paid' AND "Step" >= 3 AND "Step" % 2 = 1 AND "WorkRole" IN ('Owner','Accountant'))
             )
             """));
 
@@ -176,18 +177,68 @@ public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> 
         payment.HasKey(p => new { p.TenantId, p.RunId, p.Sequence });
         payment.HasOne<VendorPayable>().WithMany().HasForeignKey(p => new { p.TenantId, p.RunId })
             .OnDelete(DeleteBehavior.Cascade);
+        payment.Property(p => p.Kind).HasMaxLength(16).HasDefaultValue("Payment");
         payment.Property(p => p.Amount).HasPrecision(22, 0);
         payment.Property(p => p.Reference).HasMaxLength(80);
         payment.Property(p => p.Note).HasMaxLength(300);
         payment.Property(p => p.ActorEmail).HasMaxLength(254);
         payment.Property(p => p.WorkRole).HasMaxLength(16);
         payment.Property(p => p.CreatedAt).HasDefaultValueSql("clock_timestamp()");
+        payment.HasIndex(p => new { p.TenantId, p.RunId, p.ReversesSequence })
+            .IsUnique()
+            .HasFilter("\"ReversesSequence\" IS NOT NULL");
         payment.ToTable(t => t.HasCheckConstraint("vendor_payment", """
-            "Sequence" > 0 AND "Amount" > 0
+            "Sequence" > 0
             AND "PaidDate" >= DATE '2000-01-01' AND "PaidDate" <= DATE '9998-12-31'
             AND length(btrim("Reference")) > 0
             AND ("Note" IS NULL OR length(btrim("Note")) > 0)
-            AND "WorkRole" IN ('Owner','Accountant')
+            AND (
+                ("Kind" = 'Payment' AND "Amount" > 0 AND "ReversesSequence" IS NULL AND "WorkRole" IN ('Owner','Accountant'))
+                OR ("Kind" = 'Reversal' AND "Amount" < 0 AND "ReversesSequence" IS NOT NULL
+                    AND "ReversesSequence" >= 1 AND "ReversesSequence" < "Sequence" AND "WorkRole" IN ('Owner','Manager'))
+            )
+            """));
+
+        var reversal = model.Entity<VendorPaymentReversal>();
+        reversal.HasKey(r => new { r.TenantId, r.ReversalId });
+        reversal.Property(r => r.ReversalId).ValueGeneratedNever();
+        reversal.HasOne<VendorPayable>().WithMany().HasForeignKey(r => new { r.TenantId, r.RunId })
+            .OnDelete(DeleteBehavior.Cascade);
+        reversal.HasOne<VendorPayment>().WithMany().HasForeignKey(r => new { r.TenantId, r.RunId, r.TargetSequence })
+            .OnDelete(DeleteBehavior.Cascade);
+        reversal.Property(r => r.Amount).HasPrecision(22, 0);
+        reversal.Property(r => r.TargetReference).HasMaxLength(80);
+        reversal.Property(r => r.Status).HasMaxLength(16).HasDefaultValue("Pending");
+        reversal.Property(r => r.Reason).HasMaxLength(300);
+        reversal.Property(r => r.RequestedByEmail).HasMaxLength(254);
+        reversal.Property(r => r.RequestedByRole).HasMaxLength(16);
+        reversal.Property(r => r.CreatedAt).HasDefaultValueSql("clock_timestamp()");
+        reversal.Property(r => r.ResolvedByEmail).HasMaxLength(254);
+        reversal.Property(r => r.ResolvedByRole).HasMaxLength(16);
+        reversal.Property(r => r.DecisionNote).HasMaxLength(300);
+        reversal.HasIndex(r => new { r.TenantId, r.RunId })
+            .IsUnique()
+            .HasFilter("\"Status\" = 'Pending'");
+        reversal.HasIndex(r => new { r.TenantId, r.RunId, r.CreatedAt });
+        reversal.ToTable(t => t.HasCheckConstraint("vendor_payment_reversal", """
+            "TargetSequence" >= 1 AND "Amount" > 0
+            AND length(btrim("TargetReference")) > 0
+            AND length(btrim("Reason")) >= 5
+            AND "RequestedByRole" IN ('Owner','Accountant')
+            AND ("DecisionNote" IS NULL OR length(btrim("DecisionNote")) > 0)
+            AND (
+                ("Status" = 'Pending' AND "ResolvedById" IS NULL AND "ResolvedByEmail" IS NULL
+                    AND "ResolvedByRole" IS NULL AND "ResolvedAt" IS NULL AND "ReversalSequence" IS NULL)
+                OR ("Status" = 'Approved' AND "ResolvedById" IS NOT NULL AND "ResolvedById" <> "RequestedById"
+                    AND "ResolvedByRole" IN ('Owner','Manager') AND "ResolvedAt" IS NOT NULL
+                    AND "ReversalSequence" IS NOT NULL AND "ReversalSequence" > "TargetSequence")
+                OR ("Status" = 'Rejected' AND "ResolvedById" IS NOT NULL AND "ResolvedById" <> "RequestedById"
+                    AND "ResolvedByRole" IN ('Owner','Manager') AND "ResolvedAt" IS NOT NULL
+                    AND "DecisionNote" IS NOT NULL AND length(btrim("DecisionNote")) >= 5
+                    AND "ReversalSequence" IS NULL)
+                OR ("Status" = 'Cancelled' AND "ResolvedById" = "RequestedById"
+                    AND "ResolvedAt" IS NOT NULL AND "ReversalSequence" IS NULL)
+            )
             """));
 
         var row = model.Entity<ReconciliationRow>();

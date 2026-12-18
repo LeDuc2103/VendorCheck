@@ -32,8 +32,8 @@ flowchart TD
 | Admin hệ thống | Tạo doanh nghiệp, cấp tài khoản, đổi vai trò, quản lý gói, nhà thầu và hỗ trợ hợp đồng | Xem chi tiết cần lý do và nhật ký. Không duyệt hoặc thanh toán thay khách |
 | Chủ doanh nghiệp | Thiết lập hợp đồng và kiêm nhiệm các bước nghiệp vụ | Không tự duyệt phiên mình lập hoặc xác nhận |
 | Nhân viên đối soát | Nhập bảng, tra chênh lệch, lưu phiên và xác nhận số chốt | Chỉ xử lý phiên mới nhất cùng nhà thầu và kỳ |
-| Trưởng phòng | Kiểm tra căn cứ, trả về hoặc duyệt, đặt hạn thanh toán | Duyệt xong sẽ khóa kỳ và tạo khoản công nợ phải trả |
-| Kế toán | Theo dõi công nợ, đặt hạn và ghi nhận thanh toán từng phần hoặc tất toán | Bắt buộc mã chứng từ, chặn trả vượt số dư và chặn ghi trùng |
+| Trưởng phòng | Kiểm tra căn cứ, trả về hoặc duyệt, đặt hạn thanh toán, xử lý yêu cầu đảo | Duyệt đối soát sẽ khóa kỳ và tạo khoản công nợ phải trả |
+| Kế toán | Theo dõi công nợ, đặt hạn, ghi nhận thanh toán và đề xuất đảo đợt ghi sai | Bắt buộc mã chứng từ, chặn trả vượt số dư và chặn ghi trùng |
 
 Bốn vai trò khách có thể xem lịch sử và chi phí trong doanh nghiệp của mình. Với gói Trial, dùng hai tài khoản riêng. Nhân viên vừa lập vừa xác nhận, chủ doanh nghiệp duyệt rồi ghi nhận thanh toán. Với gói Basic có thể tách thành bốn người.
 
@@ -76,8 +76,17 @@ Hệ thống chặn tự duyệt kể cả khi người lập vừa đổi vai t
 **Khi ghi nhận thanh toán**
 
 - Nhập ngày đã trả theo giờ Việt Nam, từ hôm nay trở về trước. Hạn thanh toán có thể ở tương lai.
-- Mỗi chứng từ chỉ dùng một lần trong cùng khoản công nợ. `PC-01` và `pc-01` được xem là cùng mã. Có thể dùng lại mã đó ở khoản công nợ khác.
+- Mã chứng từ phải duy nhất trong các đợt còn hiệu lực của cùng khoản công nợ. `PC-01` và `pc-01` được xem là cùng mã. Có thể dùng lại mã ở khoản khác hoặc sau khi đợt gốc đã được duyệt đảo.
 - Nếu người khác vừa ghi thêm một đợt, bấm **Tải lại**, kiểm tra lịch sử và xác nhận lại số dư. Ví dụ, nếu khoản 240.000 đ đã được trả 100.000 đ, người tất toán cần xác nhận lại 140.000 đ trên màn hình mới.
+
+**Khi ghi sai một đợt thanh toán**
+
+1. Trong **Công nợ**, Kế toán hoặc Chủ doanh nghiệp tìm đợt ghi sai trong lịch sử, chọn **Yêu cầu hủy/đảo đợt này** và nhập lý do 5–300 ký tự. Có thể đề xuất cả khi đã tất toán.
+2. Mỗi kỳ chỉ có một yêu cầu chờ duyệt. Trong lúc chờ, cả **Công nợ** và **Phê duyệt** đều tạm khóa ghi thêm tiền và tất toán kỳ đó. Người đề xuất có thể **Rút lại yêu cầu**.
+3. Trưởng phòng hoặc Chủ doanh nghiệp lọc **Chờ duyệt đảo**, đối chiếu chứng từ và chọn **Duyệt đảo** hoặc **Từ chối đảo**. Khi từ chối, cần nhập lý do 5–300 ký tự. Người quyết định phải khác cả người đề xuất và người ghi đợt gốc, kể cả sau khi đổi vai trò.
+4. Khi được duyệt, hệ thống giữ đợt gốc, ghi thêm số tiền âm bằng toàn bộ đợt đó và tính lại số dư. Nếu đã tất toán, khoản công nợ mở lại nhưng số chốt và kỳ đối soát vẫn khóa. Chọn **Tất cả kỳ công nợ** để xem kết quả và ghi lại số đúng nếu cần.
+
+Với hai tài khoản Trial ở ví dụ trên, nếu Chủ doanh nghiệp đã ghi đợt gốc thì cả hai tài khoản đều chưa thể duyệt đảo. Để thử bằng dữ liệu giả, Admin có thể đổi vai trò Nhân viên đối soát thành Trưởng phòng. Tài khoản này cần đăng nhập lại sau khi đổi quyền.
 
 ### 4. Tra cứu và theo dõi chi phí
 

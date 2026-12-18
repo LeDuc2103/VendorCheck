@@ -1,13 +1,13 @@
 import {useEffect,useId,useMemo,useState,type FormEvent} from 'react'
-import {AlertTriangle,CalendarClock,Check,Download,FileCheck2,History,Receipt,RefreshCw,Wallet} from 'lucide-react'
+import {AlertTriangle,CalendarClock,Check,Download,FileCheck2,History,Receipt,RefreshCw,RotateCcw,Wallet,X} from 'lucide-react'
 import {request} from './api.ts'
 import type {Account} from './Auth.tsx'
 import {roleNames} from './approval.ts'
 import type {RunRef} from './costs.ts'
 import {
-  analyzePayables,dueLabel,filterPayables,formatDate,parsePaymentAmount,paymentReferenceError,selectedPayable,
-  payableFilterNames,payableStatusNames,
-  type PayableDetailResponse,type PayableFilter,type PayableItem,type PayablesResponse,type PayableView,type PaymentTranche
+  analyzePayables,canApproveReversal,dueLabel,filterPayables,formatDate,parsePaymentAmount,paymentReferenceError,selectedPayable,
+  payableFilterNames,payableStatusNames,reversalStatusNames,
+  type PayableDetailResponse,type PayableFilter,type PayableItem,type PayablesResponse,type PayableView,type PaymentReversal,type PaymentTranche
 } from './payables.ts'
 import {cash,monthLabel} from './pricing.ts'
 import './payables.css'
@@ -194,6 +194,18 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
         <p>{isAdmin?'Doanh nghiệp này chưa có kỳ đối soát nào ở trạng thái Đã duyệt hoặc Đã thanh toán.'
           :'Sau khi kỳ đối soát được Trưởng phòng hoặc Chủ doanh nghiệp bấm Duyệt và khóa kỳ, khoản phải trả sẽ xuất hiện tự động tại đây.'}</p>
       </article>:summary&&analysis&&<>
+        {summary.pendingReversalCount>0&&<div className="payable-banner reversal-banner" role="status">
+          <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+            <RotateCcw aria-hidden="true"/>
+            <span><strong>{summary.pendingReversalCount} yêu cầu hủy/đảo thanh toán đang chờ duyệt</strong></span>
+          </div>
+          <button type="button" disabled={busy} onClick={()=>{
+            setViewMode('periods');setFilter('pendingReversal');setVendorFilter('');setSearch('');setSelectedId('')
+          }}>
+            Xem yêu cầu chờ duyệt
+          </button>
+        </div>}
+
         {summary.overdueCount>0&&<div className="payable-banner" role="status">
           <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
             <AlertTriangle aria-hidden="true"/>
@@ -308,7 +320,9 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
         </article>:<article className="payable-card">
           <div className="line"><h2 id={headingId}><Receipt/>Danh sách công nợ theo kỳ</h2></div>
           {!selectedView&&filtered.length>0&&<p role="status">Kỳ đã chọn không còn trong danh sách. Chọn một kỳ để xem chi tiết.</p>}
-          {!filtered.length?<p className="empty">Không có kỳ công nợ phù hợp bộ lọc.</p>:
+          {!filtered.length?<p className="empty">Không có kỳ công nợ phù hợp bộ lọc.
+            {filter==='pendingReversal'&&<button type="button" className="link" onClick={()=>setFilter('all')}>Xem tất cả trạng thái</button>}
+          </p>:
           <div className="payable-table-wrap" tabIndex={0} role="region" aria-labelledby={headingId}>
             <table className="payable-table">
               <thead><tr>
@@ -344,11 +358,12 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
                   </td>
                   <td className="left" data-label="Trạng thái">
                     <span className={'pay-badge '+item.status}>{payableStatusNames[item.status]}</span>
+                    {item.hasPendingReversal&&<span className="pay-badge pendingReversal" style={{marginLeft:6}}>Chờ duyệt đảo</span>}
                   </td>
                   <td className="actions-cell">
                     <button type="button" className={active?'primary':'link'}
                       onClick={()=>{setSelectedId(item.runId);setNotice('')}}>
-                      {active?'Đang xem':canPay&&view.remaining>0n?'Thanh toán / Chi tiết':'Chi tiết'}
+                      {active?'Đang xem':item.hasPendingReversal?'Xem yêu cầu đảo':canPay&&view.remaining>0n?'Thanh toán / Chi tiết':'Chi tiết'}
                     </button>
                   </td>
                 </tr>
@@ -361,6 +376,7 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
           key={selectedView.item.runId+'-'+revision}
           view={selectedView}
           today={today}
+          account={account}
           isAdmin={isAdmin}
           adminPath={adminPath}
           canManageDue={canManageDue}
@@ -378,6 +394,7 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
 type DetailProps={
   view:PayableView
   today:string
+  account?:Account
   isAdmin:boolean
   adminPath?:string
   canManageDue:boolean
@@ -389,7 +406,7 @@ type DetailProps={
   openApproval?:(runId:string)=>void
 }
 
-function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,disabled,task,onChanged,openRun,openApproval}:DetailProps){
+function PayableDetailPanel({view,today,account,isAdmin,adminPath,canManageDue,canPay,disabled,task,onChanged,openRun,openApproval}:DetailProps){
   const {item}=view
   const [detail,setDetail]=useState<PayableDetailResponse>()
   const [error,setError]=useState('')
@@ -401,6 +418,9 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
   const [payDate,setPayDate]=useState(today)
   const [reference,setReference]=useState('')
   const [payNote,setPayNote]=useState('')
+  const [revTargetSeq,setRevTargetSeq]=useState<number|null>(null)
+  const [revReason,setRevReason]=useState('')
+  const [decisionNote,setDecisionNote]=useState('')
   const dueFormHeading=useId()
   const payFormHeading=useId()
   const amountErrorId=useId()
@@ -428,9 +448,41 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
   const liveToday=detail?.today??today
   const liveView=useMemo(()=>analyzePayables([liveItem],liveToday).views[0],[liveItem,liveToday])
   const payments=detail?.payments??[]
+  const reversals=detail?.reversals??[]
+  const pendingReversal=reversals.find(r=>r.status==='Pending')
+  const resolvedReversals=reversals.filter(r=>r.status!=='Pending')
   const referenceError=paymentReferenceError(reference,payments)
   const parsedPay=parsePaymentAmount(payAmount,liveView.remaining)
   const showPayError=payTouched && !!parsedPay.error
+
+  function submitReversalRequest(e:FormEvent<HTMLFormElement>,target:PaymentTranche){
+    e.preventDefault()
+    const clean=revReason.trim()
+    if([...clean].length<5){setError('Nhập lý do hủy/đảo dài từ 5 đến 300 ký tự.');return}
+    setError('')
+    void task(async()=>{
+      await request('payables/'+item.runId+'/reversals',{targetSequence:target.sequence,reason:clean})
+      setRevTargetSeq(null);setRevReason('')
+      onChanged('Đã gửi yêu cầu hủy/đảo Đợt #'+target.sequence+' ('+target.reference+'). Chờ người duyệt xử lý.')
+    })
+  }
+
+  function decideReversal(rev:PaymentReversal,action:'approve'|'reject'|'cancel'){
+    const clean=decisionNote.trim()
+    if(action==='reject'&&[...clean].length<5){setError('Nhập lý do từ chối dài từ 5 đến 300 ký tự.');return}
+    const title=item.code+' · '+item.vendor+' · kỳ '+monthLabel(item.month)
+    if(action==='approve'&&!window.confirm('Duyệt hủy/đảo Đợt #'+rev.targetSequence+' ('+cash(rev.amount)+', chứng từ '+rev.targetReference+') cho '+title+'? Hệ thống sẽ ghi bút toán đảo âm và cộng lại số dư còn phải trả.'))return
+    if(action==='cancel'&&!window.confirm('Rút lại yêu cầu hủy/đảo Đợt #'+rev.targetSequence+' ('+rev.targetReference+')?'))return
+    setError('')
+    void task(async()=>{
+      await request('payables/'+item.runId+'/reversals/'+rev.reversalId+'/decide',{action,note:clean||undefined})
+      setDecisionNote('')
+      onChanged(action==='approve'
+        ?'Đã duyệt đảo Đợt #'+rev.targetSequence+' ('+cash(rev.amount)+'). Đã ghi bút toán đảo và cập nhật lại số dư công nợ.'
+        :action==='reject'?'Đã từ chối yêu cầu hủy/đảo Đợt #'+rev.targetSequence+'.'
+        :'Đã rút lại yêu cầu hủy/đảo Đợt #'+rev.targetSequence+'.')
+    })
+  }
 
   function submitAdminDetail(e:FormEvent<HTMLFormElement>){
     e.preventDefault()
@@ -475,7 +527,7 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
         paidDate:payDate||undefined,
         reference:cleanRef,
         note:payNote.trim()||undefined,
-        expectedSequence:payments.length
+        expectedSequence:liveItem.ledgerCount??payments.length
       })
       onChanged((isFull?'Đã tất toán ':'Đã ghi nhận đợt thanh toán ')+money(paying)+' ('+cleanRef+') cho '+title+'.')
     })
@@ -522,6 +574,39 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
       <button type="submit" className="primary" disabled={disabled}>Ghi nhật ký và mở chi tiết</button>
     </form>:<>
       {!isAdmin&&!detail?<p role="status" style={{marginTop:14}}>Đang tải lịch sử thanh toán…</p>:<>
+        {pendingReversal&&<section className="reversal-pending" aria-label="Yêu cầu hủy/đảo thanh toán chờ duyệt">
+          <div className="line">
+            <h3><RotateCcw style={{width:17,height:17,verticalAlign:'text-bottom',marginRight:6}}/>Yêu cầu hủy/đảo Đợt #{pendingReversal.targetSequence} đang chờ duyệt</h3>
+            <span className="pay-badge pendingReversal">Chờ duyệt đảo</span>
+          </div>
+          <p>Số tiền đảo: <strong>-{cash(pendingReversal.amount)}</strong> · Chứng từ gốc: <strong>{pendingReversal.targetReference}</strong></p>
+          <p>Người đề xuất: <strong>{pendingReversal.requestedByEmail}</strong> ({roleNames[pendingReversal.requestedByRole]??pendingReversal.requestedByRole}) · {new Date(pendingReversal.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</p>
+          <p>Lý do: <strong>{pendingReversal.reason}</strong></p>
+          <p className="reversal-lock-note">Đang tạm khóa ghi nhận thanh toán mới và tất toán trên kỳ này cho tới khi yêu cầu đảo được xử lý.</p>
+          {!isAdmin&&account&&(canApproveReversal(pendingReversal,account.workRole,account.userId)?<div className="reversal-decision">
+            <label>Ghi chú duyệt / Lý do từ chối (từ chối cần 5–300 ký tự)
+              <input name="decisionNote" value={decisionNote} maxLength={300} disabled={disabled}
+                onChange={e=>setDecisionNote(e.target.value)} placeholder="Nhập ghi chú duyệt hoặc lý do từ chối"/>
+            </label>
+            <div className="buttons">
+              <button type="button" className="primary" disabled={disabled} onClick={()=>decideReversal(pendingReversal,'approve')}>
+                <Check/>Duyệt đảo (-{cash(pendingReversal.amount)})
+              </button>
+              <button type="button" disabled={disabled||[...decisionNote.trim()].length<5} onClick={()=>decideReversal(pendingReversal,'reject')}>
+                <X/>Từ chối đảo
+              </button>
+            </div>
+          </div>:account.userId===pendingReversal.requestedById?<div className="reversal-decision">
+            <p className="sub">Người đề xuất không được tự duyệt yêu cầu đảo. Chờ Trưởng phòng hoặc Chủ doanh nghiệp khác phê duyệt.</p>
+            <div className="buttons">
+              <button type="button" disabled={disabled} onClick={()=>decideReversal(pendingReversal,'cancel')}>
+                <X/>Rút lại yêu cầu
+              </button>
+            </div>
+          </div>:account.userId===pendingReversal.originalActorId?<p className="sub">Người ghi đợt thanh toán gốc không được tự duyệt đảo. Chờ Trưởng phòng hoặc Chủ doanh nghiệp khác phê duyệt.</p>
+            :<p className="sub">Chỉ Trưởng phòng hoặc Chủ doanh nghiệp (khác người đề xuất và người ghi đợt gốc) được duyệt hoặc từ chối.</p>)}
+        </section>}
+
         {!isAdmin&&liveView.remaining>0n&&(canManageDue||canPay)&&<div className="payable-forms">
           {canManageDue&&<form className="payable-form" aria-labelledby={dueFormHeading} onSubmit={submitDueDate}>
             <fieldset disabled={disabled}>
@@ -545,9 +630,9 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
             </fieldset>
           </form>}
 
-          {canPay&&<form className="payable-form" aria-labelledby={payFormHeading} onSubmit={submitPayment}>
+          {canPay&&!pendingReversal&&<form className="payable-form" aria-labelledby={payFormHeading} onSubmit={submitPayment}>
             <fieldset disabled={disabled}>
-              <legend id={payFormHeading}>Ghi nhận thanh toán · Đợt #{payments.length+1}</legend>
+              <legend id={payFormHeading}>Ghi nhận thanh toán · Đợt #{(liveItem.ledgerCount??payments.length)+1}</legend>
               <label>Số tiền thanh toán (đồng)
                 <span id={amountHintId}>Còn phải trả {money(liveView.remaining)}. Có thể trả từng phần hoặc trả đủ.</span>
                 <input name="amount" inputMode="numeric" autoComplete="off" maxLength={30} required
@@ -595,18 +680,68 @@ function PayableDetailPanel({view,today,isAdmin,adminPath,canManageDue,canPay,di
         <section className="payable-tranches">
           <h3><History style={{width:17,height:17,verticalAlign:'text-bottom',marginRight:6}}/>Lịch sử các đợt thanh toán ({payments.length})</h3>
           {!payments.length?<p style={{marginTop:8}}>Chưa ghi nhận đợt thanh toán nào. VendorCheck chỉ ghi nhận chứng từ, không thực hiện chuyển khoản ngân hàng.</p>:
-            <ol>{payments.map(p=><li key={p.sequence}>
-              <div>
-                <strong>Đợt #{p.sequence} · Ngày {formatDate(p.paidDate)}</strong>
-                <strong className="tranche-amt">{cash(p.amount)}</strong>
-              </div>
-              <div>
-                <span>Chứng từ: <strong>{p.reference}</strong></span>
-                <time dateTime={p.createdAt}>{new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time>
-              </div>
-              <p>{p.actorEmail} · {roleNames[p.workRole]??p.workRole}{p.note?' · '+p.note:''}</p>
-            </li>)}</ol>}
+            <ol>{payments.map(p=>{
+              const isReversal=p.kind==='Reversal'
+              const isReversed=!isReversal && !!p.reversedBySequence
+              const canRequestRev=!isAdmin && canPay && !isReversal && !isReversed && !pendingReversal
+              return <li key={p.sequence} className={isReversal?'tranche-reversal':isReversed?'tranche-reversed':undefined}>
+                <div>
+                  <strong>
+                    {isReversal?'Đợt #'+p.sequence+' · Bút toán đảo Đợt #'+p.reversesSequence:'Đợt #'+p.sequence} · Ngày {formatDate(p.paidDate)}
+                  </strong>
+                  <strong className={'tranche-amt'+(isReversal?' negative':'')}>{cash(p.amount)}</strong>
+                </div>
+                <div>
+                  <span>
+                    Chứng từ: <strong>{p.reference}</strong>
+                    {isReversal?<span className="pay-badge reversal" style={{marginLeft:8}}>Bút toán đảo</span>
+                      :isReversed?<span className="pay-badge reversed" style={{marginLeft:8}}>Đã hủy/đảo bởi đợt #{p.reversedBySequence}</span>
+                      :<span className="pay-badge settled" style={{marginLeft:8}}>Hiệu lực</span>}
+                  </span>
+                  <time dateTime={p.createdAt}>{new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time>
+                </div>
+                <p>
+                  {isReversal?'Duyệt đảo: ':''}{p.actorEmail} · {roleNames[p.workRole]??p.workRole}
+                  {isReversal&&p.requestedByEmail?' · Đề xuất: '+p.requestedByEmail+(p.requestedByRole?' ('+(roleNames[p.requestedByRole]??p.requestedByRole)+')':''):''}
+                  {p.note?' · '+p.note:''}
+                </p>
+                {canRequestRev&&(revTargetSeq===p.sequence?<form className="reversal-inline-form" onSubmit={e=>submitReversalRequest(e,p)}>
+                  <label>Lý do yêu cầu hủy/đảo Đợt #{p.sequence} (5–300 ký tự)
+                    <input name="reversalReason" value={revReason} maxLength={300} required disabled={disabled}
+                      onChange={e=>setRevReason(e.target.value)} placeholder="Ví dụ: Ghi nhầm số tiền 250.000 đ thay vì 200.000 đ"/>
+                  </label>
+                  <div className="buttons">
+                    <button type="submit" className="primary" disabled={disabled||[...revReason.trim()].length<5}>
+                      <RotateCcw/>Gửi yêu cầu đảo
+                    </button>
+                    <button type="button" disabled={disabled} onClick={()=>{setRevTargetSeq(null);setRevReason('')}}>Hủy</button>
+                  </div>
+                </form>:<div style={{marginTop:4}}>
+                  <button type="button" className="link" disabled={disabled} onClick={()=>{setRevTargetSeq(p.sequence);setRevReason('');setError('')}}>
+                    <RotateCcw style={{width:14,height:14}}/>Yêu cầu hủy/đảo đợt này
+                  </button>
+                </div>)}
+              </li>
+            })}</ol>}
         </section>
+
+        {resolvedReversals.length>0&&<section className="payable-tranches">
+          <h3><RotateCcw style={{width:17,height:17,verticalAlign:'text-bottom',marginRight:6}}/>Nhật ký yêu cầu hủy/đảo ({resolvedReversals.length})</h3>
+          <ol>{resolvedReversals.map(r=><li key={r.reversalId}>
+            <div>
+              <strong>Đợt #{r.targetSequence} ({r.targetReference}) · {cash(r.amount)}</strong>
+              <span className={'pay-badge rev-'+r.status}>{reversalStatusNames[r.status]}</span>
+            </div>
+            <p>Đề xuất · {r.requestedByEmail} ({roleNames[r.requestedByRole]??r.requestedByRole}) · <time dateTime={r.createdAt}>{new Date(r.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></p>
+            <p>Lý do đề xuất · {r.reason}</p>
+            {r.resolvedByEmail&&<p>
+              Xử lý: {r.resolvedByEmail} ({r.resolvedByRole?(roleNames[r.resolvedByRole]??r.resolvedByRole):''})
+              {r.resolvedAt?' · '+new Date(r.resolvedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):''}
+              {r.reversalSequence?' · Ghi bút toán đảo Đợt #'+r.reversalSequence:''}
+              {r.decisionNote?' · Ghi chú: '+r.decisionNote:''}
+            </p>}
+          </li>)}</ol>
+        </section>}
       </>}
     </>}
   </article>

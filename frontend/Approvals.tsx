@@ -2,7 +2,7 @@ import {useEffect,useId,useMemo,useState} from 'react'
 import {Check,FileCheck2,History,RefreshCw,Undo2,Wallet} from 'lucide-react'
 import {request,type Run} from './api.ts'
 import type {Account} from './Auth.tsx'
-import {classifyPayable,dueLabel,formatDate,payableStatusNames,paymentReferenceError} from './payables.ts'
+import {classifyPayable,dueLabel,formatDate,payableStatusNames,paymentReferenceError,type PaymentTranche} from './payables.ts'
 import {cash,monthLabel} from './pricing.ts'
 import {actionsFor,latestRuns,roleNames,settlement,stateNames,type ApprovalEntry,type ApprovalState,type ReviewInfo} from './approval.ts'
 import './approvals.css'
@@ -20,6 +20,25 @@ export function Timeline({events}:{events:ApprovalEntry[]}){
         {e.reference&&<p>Chứng từ · {e.reference}</p>}
         {e.note&&<p>{e.note}</p>}
       </li>)}</ol>}
+  </section>
+}
+
+export function PaymentHistory({payments}:{payments?:PaymentTranche[]}){
+  if(!payments?.length) return null
+  return <section className="approval-history">
+    <h2><Wallet/>Các đợt thanh toán đã ghi nhận ({payments.length})</h2>
+    <ol>{payments.map(p=><li key={p.sequence}>
+      <div><strong>Đợt #{p.sequence}{p.kind==='Reversal'?' · Bút toán đảo Đợt #'+p.reversesSequence:''}
+        {p.reversedBySequence?' (Đã đảo bởi #'+p.reversedBySequence+')':''} · Ngày {formatDate(p.paidDate)}</strong>
+        <time dateTime={p.createdAt}>{new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></div>
+      <p>{p.kind==='Reversal'?'Duyệt đảo · ':''}{p.actorEmail} · {roleNames[p.workRole]}</p>
+      <strong>{cash(p.amount)}</strong>
+      <p>Chứng từ · {p.reference}</p>
+      {p.reversalReason?<>
+        <p>Đề xuất · {p.requestedByEmail} · {p.reversalReason}</p>
+        {p.reversalDecisionNote&&<p>Ghi chú duyệt · {p.reversalDecisionNote}</p>}
+      </>:p.note&&<p>{p.note}</p>}
+    </li>)}</ol>
   </section>
 }
 
@@ -105,6 +124,7 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
   const [reference,setReference]=useState('')
   const referenceErrorId=useId()
   const referenceError=paymentReferenceError(reference,payments??[])
+  const hasPendingReversal=!!payable?.hasPendingReversal
   const [dueDate,setDueDate]=useState('')
   const {amount,explain}=settlement(input,basis)
   const actionable=choices.confirm||approve||correct||pay
@@ -119,7 +139,7 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
     void task(async()=>{
       const result=await request<{state:ApprovalState}>(route,{action,from:state,note:note.trim()||undefined,
         amount:action==='confirm'?amount:undefined,reference:action==='pay'?reference.trim():undefined,
-        expectedSequence:action==='pay'?payable?.paymentCount:undefined,
+        expectedSequence:action==='pay'?(payable?.ledgerCount??payable?.paymentCount):undefined,
         dueDate:action==='approve'?(dueDate||undefined):undefined})
       saved(result.state)
       try{await refresh()}catch(error){onSaved();throw error}
@@ -133,6 +153,7 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
       {!latest?'Phiên đã được thay thế. Chỉ dùng để tra cứu.':
         state==='Legacy'?'Cần lập phiên mới để xác định người lập.':
         state==='Returned'?'Lập phiên mới sau khi điều chỉnh hai bảng.':
+        hasPendingReversal?'Kỳ đang chờ duyệt đảo. Tạm khóa ghi nhận thanh toán và tất toán.':
         state==='Paid'?'Đã khóa kỳ và ghi nhận trả đủ.':
         state==='Approved'?(payable?.status==='Partial'
           ?'Đã thanh toán một phần ('+cash(payable.paidAmount)+' / '+cash(payable.totalAmount)+'). Có thể trả tiếp ở mục Công nợ hoặc tất toán ngay.'
@@ -155,11 +176,11 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
     </div>}
     {payable&&openPayable&&<div className="buttons" style={{marginBottom:12}}>
       <button type="button" disabled={disabled} onClick={()=>openPayable(run.runId)}>
-        <Wallet/>{payable.status==='Paid'?'Xem chi tiết công nợ & đợt trả':'Quản lý hạn trả / Thanh toán từng phần'}
+        <Wallet/>{hasPendingReversal?'Xem yêu cầu đảo trong Công nợ':payable.status==='Paid'?'Xem chi tiết công nợ & đợt trả':'Quản lý hạn trả / Thanh toán từng phần'}
       </button>
     </div>}
     {basis.warnings.length>0&&<ul className="approval-warnings">{basis.warnings.map(w=><li key={w}>{w}</li>)}</ul>}
-    {actionable&&<fieldset className="decision" disabled={disabled}>
+    {actionable&&<fieldset className="decision" disabled={disabled||hasPendingReversal}>
       {choices.confirm&&<label>Số chốt thanh toán (đồng)
         <input value={input} onChange={e=>setInput(e.target.value)} inputMode="numeric" maxLength={30} placeholder="Nhập số đồng nguyên dương"/>
         <span>{amount?cash(amount):'Nhập số tiền lớn hơn 0, tối đa 22 chữ số.'}</span></label>}
@@ -179,22 +200,12 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
         {correct&&<button type="button" disabled={!enough} onClick={()=>send('return')}><Undo2/>Yêu cầu điều chỉnh</button>}
         {choices.confirm&&<button type="button" className="primary" disabled={!amount||explain&&!enough} onClick={()=>send('confirm')}><Check/>Xác nhận số chốt</button>}
         {approve&&<button type="button" className="primary" onClick={()=>send('approve')}><Check/>Duyệt và khóa kỳ</button>}
-        {pay&&<button type="button" className="primary" disabled={!payable||!reference.trim()||!!referenceError} onClick={()=>send('pay')}><Check/>
+        {pay&&<button type="button" className="primary" disabled={!payable||hasPendingReversal||!reference.trim()||!!referenceError} onClick={()=>send('pay')}><Check/>
           {payable&&BigInt(payable.paidAmount)>0n?'Tất toán phần còn lại ('+cash(payable.remainingAmount)+')':'Ghi nhận đã thanh toán'}
         </button>}
       </div>
     </fieldset>}
-    {payments&&payments.length>0&&<section className="approval-history">
-      <h2><Wallet/>Các đợt thanh toán đã ghi nhận ({payments.length})</h2>
-      <ol>{payments.map(p=><li key={p.sequence}>
-        <div><strong>Đợt #{p.sequence} · Ngày {formatDate(p.paidDate)}</strong>
-          <time dateTime={p.createdAt}>{new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></div>
-        <p>{p.actorEmail} · {roleNames[p.workRole]}</p>
-        <strong>{cash(p.amount)}</strong>
-        <p>Chứng từ · {p.reference}</p>
-        {p.note&&<p>{p.note}</p>}
-      </li>)}</ol>
-    </section>}
+    <PaymentHistory payments={payments}/>
     <Timeline events={events}/>
   </>
 }

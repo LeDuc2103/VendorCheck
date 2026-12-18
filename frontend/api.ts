@@ -56,6 +56,10 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
       if(conflict?.code==='already_paid') throw Error('Kỳ công nợ này đã thanh toán đủ.')
       if(conflict?.code==='stale_sequence') throw Error('Số dư vừa thay đổi. Bấm Tải lại, kiểm tra các đợt đã trả và xác nhận lại số tiền.')
       if(conflict?.code==='duplicate_reference') throw Error('Mã chứng từ đã dùng cho khoản công nợ này. Hãy kiểm tra lịch sử thanh toán.')
+      if(conflict?.code==='pending_reversal') throw Error('Kỳ công nợ đang có yêu cầu hủy/đảo đợt thanh toán chờ duyệt. Hãy xử lý yêu cầu này trước khi ghi thêm thanh toán.')
+      if(conflict?.code==='already_reversed') throw Error('Đợt thanh toán này đã được hủy/đảo trước đó.')
+      if(conflict?.code==='not_reversible') throw Error('Thông tin yêu cầu không khớp đợt thanh toán gốc. Hãy tải lại và kiểm tra chứng từ.')
+      if(conflict?.code==='already_resolved') throw Error('Yêu cầu hủy/đảo này đã được xử lý trước đó. Bấm Tải lại để xem trạng thái mới nhất.')
       throw Error(approval?'Phiên vừa thay đổi hoặc đã bị thay thế. Hãy tải lại để kiểm tra.':'Công nợ vừa thay đổi. Hãy tải lại để kiểm tra.')
     }
     if(approval&&result.status===400) throw Error('Kiểm tra số tiền, hạn thanh toán, lý do giải trình và mã chứng từ.')
@@ -64,7 +68,9 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
       if(bad?.code==='future_paid_date') throw Error('Ngày thanh toán thực tế không được sau hôm nay theo giờ Việt Nam.')
       if(bad?.code==='overpay'&&bad.remaining)
         throw Error('Số tiền thanh toán vượt quá số dư còn phải trả ('+BigInt(bad.remaining).toLocaleString('vi-VN')+' đ).')
-      throw Error('Kiểm tra lại số tiền, ngày thanh toán, hạn thanh toán hoặc mã chứng từ.')
+      if(bad?.code==='reason_required') throw Error('Nhập lý do dài từ 5 đến 300 ký tự.')
+      if(bad?.code==='not_reversible') throw Error('Chỉ có thể yêu cầu hủy/đảo đợt thanh toán gốc còn hiệu lực.')
+      throw Error('Kiểm tra lại số tiền, ngày thanh toán, hạn thanh toán, lý do hoặc mã chứng từ.')
     }
     if(result.status===409 && path.startsWith('reconciliations?')){
       const conflict=await result.json().catch(()=>null)

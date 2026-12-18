@@ -66,7 +66,7 @@ Nhấn đúp `database.bat` tại thư mục gốc. Cửa sổ psql mở ở ch�
 3. Trong **Parameters**, thêm **Password File**. Chọn đường dẫn đầy đủ tới file `app.pgpass` trong thư mục `%LOCALAPPDATA%\VendorCheck`. Chọn đúng file trong hộp thoại, tránh sao chép nội dung. File này khác với mật khẩu tài khoản đăng nhập web.
 4. Nhấn **Save**, mở **Databases → vendorcheck → Schemas → public → Tables**. Mở **Columns** dưới từng bảng hoặc xem **Properties**. Nếu chưa thấy bảng mới, chuột phải **Tables → Refresh**.
 
-Các bảng gồm doanh nghiệp `Tenants`, tài khoản `Users`, nhà thầu `Vendors`, hợp đồng `VendorContracts`, phiên bản đối soát `ReconciliationRuns`, dòng đã chuẩn hóa `ReconciliationRows`, nhật ký phê duyệt `ApprovalEvents`, công nợ nhà thầu `VendorPayables`, lịch sử đợt thanh toán `VendorPayments`, khóa bảo vệ `DataProtectionKeys`, phiên mã xác thực `OtpChallenges`, nhật ký quản trị `AdminEvents` và lịch sử migration `__EFMigrationsHistory`. Row Level Security giới hạn các hàng nhìn thấy. Phiên xem trực tiếp mặc định không có phạm vi tài khoản hoặc doanh nghiệp nên có thể thấy danh sách cột mà không thấy bản ghi. Tránh chia sẻ thông tin kết nối và cột PasswordHash.
+Các bảng gồm doanh nghiệp `Tenants`, tài khoản `Users`, nhà thầu `Vendors`, hợp đồng `VendorContracts`, phiên bản đối soát `ReconciliationRuns`, dòng đã chuẩn hóa `ReconciliationRows`, nhật ký phê duyệt `ApprovalEvents`, công nợ nhà thầu `VendorPayables`, lịch sử thanh toán và bút toán đảo `VendorPayments`, yêu cầu đảo `VendorPaymentReversals`, khóa bảo vệ `DataProtectionKeys`, phiên mã xác thực `OtpChallenges`, nhật ký quản trị `AdminEvents` và lịch sử migration `__EFMigrationsHistory`. Row Level Security giới hạn các hàng nhìn thấy. Phiên xem trực tiếp mặc định không có phạm vi tài khoản hoặc doanh nghiệp nên có thể thấy danh sách cột mà không thấy bản ghi. Tránh chia sẻ thông tin kết nối và cột PasswordHash.
 
 ## Cấu trúc dự án
 
@@ -117,7 +117,7 @@ Cụm PostgreSQL riêng chỉ lắng nghe trên `127.0.0.1:55432`, database `ven
 ### Máy đã cài
 
 - `start.bat` khởi động lại cụm nếu thư mục dữ liệu đã tồn tại, sau đó chạy API và Vite. Khi đóng ứng dụng, PostgreSQL vẫn chạy. Dùng PowerShell ở gốc dự án để dừng riêng cụm này bằng `powershell.exe -NoProfile -File backend/local-db.ps1 stop` hoặc mở lại bằng `powershell.exe -NoProfile -File backend/local-db.ps1 start`.
-- [Kiểm tra database](https://127.0.0.1:5189/api/health/database) kiểm tra kết nối bằng quyền ứng dụng và truy cập cấu trúc của mười hai bảng ứng dụng. Nếu mất kết nối, API này trả 503. [Kiểm tra tiến trình](https://127.0.0.1:5189/api/health) hoạt động độc lập.
+- [Kiểm tra database](https://127.0.0.1:5189/api/health/database) kiểm tra kết nối bằng quyền ứng dụng và truy cập cấu trúc của 13 bảng ứng dụng. Nếu mất kết nối, API này trả 503. [Kiểm tra tiến trình](https://127.0.0.1:5189/api/health) hoạt động độc lập.
 - `powershell.exe -NoProfile -File backend/local-db.ps1 test` chạy `tests/database.sql` bằng tài khoản ứng dụng trong giao dịch rollback. Dữ liệu giả kiểm tra phạm vi tenant, khóa ngoại ghép, mã trùng, độ chính xác giờ và đánh số phiên bản.
 - Khi cần xem cấu trúc trong psql, dùng tài khoản ứng dụng. Lệnh sau chỉ đặt đường dẫn file xác thực trong phiên PowerShell hiện tại.
 
@@ -188,8 +188,8 @@ Trong **Quản trị → Tài khoản**, chọn doanh nghiệp và đặt vai tr
 | Vai trò | Thao tác được phép trong doanh nghiệp |
 | --- | --- |
 | Nhân viên đối soát | Nhập bảng, lưu phiên và xác nhận số chốt |
-| Trưởng phòng | Yêu cầu điều chỉnh hoặc duyệt và khóa kỳ |
-| Kế toán | Đặt hạn thanh toán, ghi nhận từng đợt hoặc tất toán theo chứng từ |
+| Trưởng phòng | Yêu cầu điều chỉnh hoặc duyệt và khóa kỳ, duyệt hoặc từ chối đảo thanh toán |
+| Kế toán | Đặt hạn thanh toán, ghi nhận từng đợt hoặc tất toán theo chứng từ, đề xuất đảo đợt ghi sai |
 | Chủ doanh nghiệp | Quản lý hợp đồng và kiêm nhiệm các bước trên. Không tự duyệt phiên mình lập hoặc xác nhận |
 | Admin hệ thống | Quản lý quyền và hỗ trợ hợp đồng. Xem nhật ký từng phiên qua **Đối soát → Xem chi tiết** sau khi nhập lý do. Không duyệt hay ghi nhận thanh toán thay khách |
 
@@ -207,10 +207,22 @@ Bốn vai trò khách đều tra cứu lịch sử, so sánh, xem chi phí và n
 - **Hạn thanh toán và quá hạn**: Kỳ chưa trả đủ có hạn thanh toán nhỏ hơn ngày hiện tại theo giờ Việt Nam (`Asia/Ho_Chi_Minh`) được tính là **Quá hạn** cùng số ngày quá hạn. Hạn bằng ngày hiện tại là **Đến hạn hôm nay**, trong vòng 7 ngày tới là **Sắp đến hạn**, chưa có hạn là **Chưa đặt hạn**. Chủ doanh nghiệp, Trưởng phòng và Kế toán có thể đặt hoặc cập nhật hạn thanh toán trước khi tất toán.
 - Chủ doanh nghiệp và kế toán ghi nhận **từng đợt thanh toán** theo số tiền nguyên đồng dương, tối đa bằng số dư. Có thể nhập `500000` hoặc `500.000`. Ngày đã trả phải từ 01/01/2000 đến hôm nay theo giờ Việt Nam. Nếu bỏ qua ngày trong API, máy chủ dùng ngày hiện tại ở Việt Nam.
 - Khi đổi bộ lọc nhà thầu, tình trạng hoặc từ khóa, nếu kỳ đã chọn không còn trong danh sách, hệ thống đóng phần chi tiết và biểu mẫu thanh toán. Chọn lại một kỳ trong danh sách để tiếp tục.
-- Mỗi đợt cần **mã chứng từ** dài 1–80 ký tự. Khi so mã, hệ thống bỏ khoảng trắng ở hai đầu, chuẩn hóa Unicode và bỏ qua khác biệt hoa thường. Ví dụ, nếu đã dùng `UNC-001` cho đợt 1 thì cả **Công nợ** và **Phê duyệt** đều từ chối `unc-001` ở đợt sau. Mã này vẫn dùng được cho khoản khác. Lịch sử đã ghi được giữ nguyên.
+- Mỗi đợt cần **mã chứng từ** dài 1–80 ký tự. Khi so mã, hệ thống bỏ khoảng trắng ở hai đầu, chuẩn hóa Unicode và bỏ qua khác biệt hoa thường. Nếu đợt 1 dùng `UNC-001` và còn hiệu lực, cả **Công nợ** và **Phê duyệt** đều từ chối `unc-001` ở đợt sau của cùng khoản công nợ. Có thể dùng lại mã sau khi duyệt đảo đợt 1 hoặc dùng cho khoản khác.
 - Nếu một người khác vừa ghi thêm đợt, hãy bấm **Tải lại** và đối chiếu số còn phải trả trước khi xác nhận lần nữa. Yêu cầu bị từ chối giữ nguyên số dư và lịch sử.
 - **Xuất báo cáo công nợ Excel**: File `.xlsx` gồm 4 trang tính (*Tổng quan công nợ*, *Tổng hợp nhà thầu*, *Chi tiết công nợ*, *Lịch sử thanh toán*). Khách có thể xuất toàn bộ hoặc theo bộ lọc đang xem. Admin mặc định chỉ thấy số tổng hợp (không hiện mã chứng từ, ghi chú hay email người ghi nhận); khi mở chi tiết đợt trả hoặc xuất Excel, admin phải nhập lý do 5–300 ký tự để ghi vào **Nhật ký** trước khi trả dữ liệu.
 - **API công nợ**: Khách dùng `GET /api/v1/payables` (thêm `?includePayments=true` khi xuất), `GET /api/v1/payables/{runId}`, `POST /api/v1/payables/{runId}/due-date` và `POST /api/v1/payables/{runId}/payments`. Admin dùng `GET /api/v1/admin/companies/{id}/payables`, `POST /api/v1/admin/companies/{id}/payables/{runId}` và `POST /api/v1/admin/companies/{id}/payables/export` (hai POST yêu cầu `reason`).
+
+### Đảo đợt thanh toán ghi sai
+
+1. Kế toán hoặc Chủ doanh nghiệp vào **Công nợ**, mở lịch sử của kỳ cần sửa và chọn **Yêu cầu hủy/đảo đợt này**. Nhập lý do 5–300 ký tự. Mỗi đợt chỉ được đảo toàn bộ một lần, kể cả khi đã tất toán. Không được đảo một bút toán đảo.
+2. Mỗi kỳ chỉ có một yêu cầu chờ duyệt. Trong lúc chờ, hệ thống chặn ghi thêm đợt và tất toán kỳ đó trên cả **Công nợ** và **Phê duyệt**. Chỉ người đề xuất được **Rút lại yêu cầu**.
+3. Trưởng phòng hoặc Chủ doanh nghiệp chọn bộ lọc **Chờ duyệt đảo**, kiểm tra chứng từ và bấm **Duyệt đảo** hoặc **Từ chối đảo**. Người quyết định phải khác cả người đề xuất và người ghi đợt gốc, xét theo mã tài khoản kể cả khi đã đổi vai trò. Từ chối cần lý do 5–300 ký tự. Rút lại hoặc từ chối đều giữ nguyên số dư.
+4. Khi duyệt, hệ thống giữ nguyên đợt gốc và ghi thêm một bút toán âm tham chiếu đợt đó. Nếu khoản đã tất toán, nhật ký phê duyệt giữ bước **Đã thanh toán** và thêm bước **Đã duyệt**. Hệ thống tính lại số đã trả, số còn phải trả và tình trạng quá hạn. Số chốt và kỳ đối soát vẫn khóa.
+5. Đổi bộ lọc về **Tất cả kỳ công nợ** để xem lại lịch sử và **Nhật ký yêu cầu hủy/đảo**. Trong Excel, trang *Lịch sử thanh toán* ghi rõ đợt gốc đã đảo, bút toán âm, người đề xuất, người duyệt và ghi chú. Cộng cả dòng gốc lẫn dòng âm để đối chiếu với tổng đã thanh toán.
+
+Ví dụ, kỳ 570.000 đ đã trả 250.000 đ và 320.000 đ. Sau khi duyệt đảo đợt đầu, đợt 3 ghi −250.000 đ. Số đã trả còn 320.000 đ. Kế toán ghi lại 200.000 đ với mã chứng từ cũ và tất toán 50.000 đ bằng mã khác. Tổng năm dòng lịch sử bằng 570.000 đ.
+
+API khách dùng `POST /api/v1/payables/{runId}/reversals` với `targetSequence` và `reason`. Gửi `POST /api/v1/payables/{runId}/reversals/{reversalId}/decide` với `action` là `approve`, `reject` hoặc `cancel`. Trường `note` bắt buộc khi từ chối. Chi tiết công nợ trả các bút toán trong `payments` và lịch sử yêu cầu trong `reversals`.
 
 ### Căn cứ, lưu trữ và tra soát
 
@@ -218,12 +230,14 @@ Bốn vai trò khách đều tra cứu lịch sử, so sánh, xem chi phí và n
 - Tiền đề nghị cộng tất cả dòng kê nếu có đủ cột tiền. Giá hợp đồng lấy theo bộ giá gắn với phiên lúc lưu. Không gợi ý tổng theo hợp đồng khi thiếu hợp đồng hoặc có mã trùng, thiếu một bên. Khác với bảng kiểm tra hợp đồng chỉ cộng các mã đủ điều kiện.
 - Số chốt là số đồng nguyên dương, tối đa 22 chữ số. Nhập 240000 hoặc 240.000. Cần giải trình 5–300 ký tự nếu đổi số gợi ý, có sai khác từng dòng, thiếu giá, thiếu tiền hay thiếu căn cứ. Trả về luôn cần lý do. Mã chứng từ dài 1–80 ký tự, nhật ký lưu thời điểm ghi nhận theo giờ máy chủ và hiển thị theo giờ Việt Nam. Tránh ghi thông tin cá nhân của lao động hoặc bí mật vào ghi chú.
 - API khách dùng `GET` và `POST /api/v1/reconciliations/{runId}/approval`. Khi ghi, gửi trạng thái đang xem trong `from` và thao tác trong `action`. Dùng `confirm` với `amount` dạng chuỗi chữ số, `return` để trả về, `approve` với `dueDate` tùy chọn, hoặc `pay` với `reference` và `expectedSequence` để tất toán.
-- Khi ghi một đợt qua `POST /api/v1/payables/{runId}/payments` hoặc tất toán qua `pay`, gửi `expectedSequence` bằng số đợt đã ghi tại thời điểm xem số dư (`paymentCount`). Lần đầu là 0. Riêng `pay` từ phiên bản cũ thiếu trường này được hiểu là 0, nên chỉ có thể tất toán khi chưa có đợt nào. Máy chủ kiểm tra trong giao dịch đang khóa nhà thầu.
+- Khi ghi một đợt qua `POST /api/v1/payables/{runId}/payments` hoặc tất toán qua `pay`, gửi `expectedSequence` bằng `ledgerCount` tại thời điểm xem số dư. Trường này đếm mọi dòng lịch sử, gồm cả bút toán đảo. Sau hai đợt trả và một lần đảo, `ledgerCount` là 3 còn `paymentCount` chỉ đếm 1 đợt còn hiệu lực. Lần đầu dùng 0. Nếu bỏ qua `expectedSequence` khi gọi `pay`, máy chủ dùng 0 và chỉ cho tất toán khi lịch sử còn trống.
 
 | Phản hồi | Cách xử lý |
 | --- | --- |
 | `409 stale_sequence` | Tải lại danh sách, kiểm tra số dư và yêu cầu người dùng xác nhận lại. Không tự gửi lại |
-| `409 duplicate_reference` | Đối chiếu chứng từ với các đợt đã ghi của đúng khoản công nợ |
+| `409 duplicate_reference` | Đối chiếu chứng từ với các đợt còn hiệu lực của đúng khoản công nợ |
+| `409 pending_reversal` | Xử lý yêu cầu đang chờ duyệt trong **Công nợ**, tải lại và đối chiếu số dư |
+| `409 already_reversed` hoặc `409 already_resolved` | Tải lại lịch sử để xem đợt đã đảo hoặc quyết định đã ghi |
 | `400 future_paid_date` | Kiểm tra ngày thanh toán thực tế. Dùng hạn thanh toán để ghi ngày dự kiến |
 
 - Đổi vai trò qua `POST /api/v1/admin/users/{id}/work-role`. Chỉ admin được cấp một trong bốn giá trị `Owner`, `Reconciler`, `Manager`, `Accountant` trong `workRole`. Trường `role` cũ phân biệt khách với admin. Quyền nghiệp vụ của khách dựa trên `workRole`.

@@ -1,5 +1,5 @@
 import type {Run} from './api.ts'
-import type {PayableItem,PaymentTranche} from './payables.ts'
+import type {PayableItem,PaymentReversal,PaymentTranche} from './payables.ts'
 import {parseThreshold} from './costs.ts'
 
 export const roleNames={Owner:'Chủ doanh nghiệp',Reconciler:'Nhân viên đối soát',Manager:'Trưởng phòng',Accountant:'Kế toán'}
@@ -10,7 +10,7 @@ export type ApprovalState=keyof typeof stateNames
 export type ApprovalEntry={state:ApprovalState,step:number,actorId:string,actorEmail:string,workRole:WorkRole,
   amount:string|null,note:string|null,reference:string|null,createdAt:string}
 export type ReviewInfo={latest:boolean,events:ApprovalEntry[],basis:{expected:string|null,requested:string|null,warnings:string[]},
-  payable?:PayableItem|null,payments?:PaymentTranche[],today?:string}
+  payable?:PayableItem|null,payments?:PaymentTranche[],reversals?:PaymentReversal[],today?:string}
 
 export function latestRuns<T extends Pick<Run,'vendorId'|'month'|'version'>>(runs:T[]){
   const latest=new Map<string,T>()

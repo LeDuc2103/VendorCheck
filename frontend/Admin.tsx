@@ -1,5 +1,5 @@
 import {roleNames,type WorkRole} from './approval.ts'
-import {Timeline} from './Approvals.tsx'
+import {PaymentHistory,Timeline} from './Approvals.tsx'
 import {useEffect,useState,type FormEvent} from 'react'
 import {Building2,Users,BriefcaseBusiness,Files,History,Layers,LogOut,Plus,ShieldCheck,Package,Archive,ChartColumn,FileSignature,Wallet} from 'lucide-react'
 import {Contracts,PriceReview} from './Contracts.tsx'
@@ -8,8 +8,6 @@ import {request,fromHistory,type Catalog,type RunDetail,type OtpMethod,type OtpS
 import {CostDashboard,useCostThreshold} from './CostDashboard.tsx'
 import type {RunRef} from './costs.ts'
 import {Payables} from './Payables.tsx'
-import {formatDate} from './payables.ts'
-import {cash} from './pricing.ts'
 import {RunList} from './RunList.tsx'
 import './admin.css'
 
@@ -258,17 +256,7 @@ export function Admin({logout,userId}:{logout:()=>void,userId:string}){
                   <input name="reason" placeholder="Ví dụ, hỗ trợ theo yêu cầu của khách" minLength={5} maxLength={300} required/></label>
                   <button className="primary">Ghi nhật ký và mở</button></form>:
                   <><Timeline events={detail.content.events}/>
-                    {detail.content.payments&&detail.content.payments.length>0&&<section className="approval-history">
-                      <h2><Wallet/>Các đợt thanh toán ({detail.content.payments.length})</h2>
-                      <ol>{detail.content.payments.map(p=><li key={p.sequence}>
-                        <div><strong>Đợt #{p.sequence} · Ngày {formatDate(p.paidDate)}</strong>
-                          <time dateTime={p.createdAt}>{new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</time></div>
-                        <p>{p.actorEmail} · {roleNames[p.workRole]}</p>
-                        <strong>{cash(p.amount)}</strong>
-                        <p>Chứng từ · {p.reference}</p>
-                        {p.note&&<p>{p.note}</p>}
-                      </li>)}</ol>
-                    </section>}
+                    <PaymentHistory payments={detail.content.payments}/>
                     <PriceReview review={detail.content.review} rows={fromHistory(detail.content.rows)}/>
                   <div className="scroll"><table className="source-pricing"><thead><tr><th>Nguồn</th><th>Dòng</th><th>Mã nhân viên</th><th>Giờ</th><th>OT</th><th>Giờ lễ, đêm và đơn giá</th><th>Tiền (đ)</th></tr></thead>
                     <tbody>{detail.content.rows.map(r=><tr key={r.source+r.rowNumber}><td>{r.source==='factory'?'Bảng công':'Bảng kê'}</td>

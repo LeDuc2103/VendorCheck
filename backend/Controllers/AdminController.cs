@@ -226,27 +226,29 @@ public sealed class AdminController(VendorCheckDbContext db, OtpService otp) : C
     public async Task<IActionResult> PayableDetail(Guid id, Guid runId, ReasonInput input)
     {
         if (input.Invalid()) return BadRequest();
-        await using var tx = await db.BeginAdmin(Actor);
+        await using var tx = await db.BeginAdmin(Actor, System.Data.IsolationLevel.RepeatableRead);
         if (await Customer(id) == null) return NotFound();
         await db.SetTenant(id);
         var item = await Payables.Single(db, id, runId, includeNotes: true);
         if (item == null) return NotFound();
         var payments = await Payables.Payments(db, id, runId);
+        var reversals = await Payables.Reversals(db, id, runId);
         Log(id, runId, "Xem chi tiết công nợ", input.Reason.Trim());
-        return await Save(new { today = AccessScope.Today, item, payments });
+        return await Save(new { today = AccessScope.Today, item, payments, reversals });
     }
 
     [HttpPost("companies/{id:guid}/payables/export")]
     public async Task<IActionResult> ExportPayables(Guid id, ReasonInput input)
     {
         if (input.Invalid()) return BadRequest();
-        await using var tx = await db.BeginAdmin(Actor);
+        await using var tx = await db.BeginAdmin(Actor, System.Data.IsolationLevel.RepeatableRead);
         if (await Customer(id) == null) return NotFound();
         await db.SetTenant(id);
         var items = await Payables.List(db, id, includeNotes: true);
         var payments = await Payables.Payments(db, id);
+        var reversals = await Payables.Reversals(db, id);
         Log(id, id, "Yêu cầu xuất báo cáo công nợ", input.Reason.Trim());
-        return await Save(new { today = AccessScope.Today, items, payments });
+        return await Save(new { today = AccessScope.Today, items, payments, reversals });
     }
 
     [HttpPost("companies/{id:guid}/vendors")]
@@ -351,7 +353,7 @@ public sealed class AdminController(VendorCheckDbContext db, OtpService otp) : C
         [FromQuery] bool includeContract = false)
     {
         if (input.Invalid()) return BadRequest();
-        await using var tx = await db.BeginAdmin(Actor);
+        await using var tx = await db.BeginAdmin(Actor, System.Data.IsolationLevel.RepeatableRead);
         if (await Customer(id) == null) return NotFound();
         await db.SetTenant(id);
         var detail = await History.Detail(db, id, runId, includeContract);

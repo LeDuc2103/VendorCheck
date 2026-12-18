@@ -34,7 +34,8 @@ public sealed class ApprovalsController(VendorCheckDbContext db) : ControllerBas
         var basis = await Approvals.Basis(db, run);
         var payable = await Payables.Single(db, tenant, id, includeNotes: true);
         var payments = payable == null ? [] : await Payables.Payments(db, tenant, id);
-        return Ok(new { latest, events, basis, payable, payments, today = AccessScope.Today });
+        var reversals = payable == null ? [] : await Payables.Reversals(db, tenant, id);
+        return Ok(new { latest, events, basis, payable, payments, reversals, today = AccessScope.Today });
     }
 
     [HttpPost]
@@ -103,6 +104,7 @@ public sealed class ApprovalsController(VendorCheckDbContext db) : ControllerBas
                 if (conflict != null) return Conflict(new { code = conflict, currentSequence = currentSeq });
                 var remaining = payable.TotalAmount - payable.PaidAmount;
                 db.Add(Payables.Entry(actor, id, currentSeq + 1, remaining, AccessScope.Today, reference, note));
+                await db.SaveChangesAsync();
                 payable.PaidAmount = payable.TotalAmount;
                 payable.PaidAt = DateTimeOffset.UtcNow;
                 amount = payable.TotalAmount;

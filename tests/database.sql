@@ -6,6 +6,8 @@ DECLARE
     b uuid := gen_random_uuid();
     v uuid := gen_random_uuid();
     actor uuid := gen_random_uuid();
+    approver uuid := gen_random_uuid();
+    rev_id uuid := gen_random_uuid();
     run uuid := gen_random_uuid();
     n integer;
 BEGIN
@@ -91,6 +93,52 @@ BEGIN
         RAISE EXCEPTION 'Settled payable modified';
     EXCEPTION WHEN check_violation THEN NULL;
     END;
+    BEGIN
+        UPDATE "VendorPayables" SET "PaidAmount"=100000, "PaidAt"=NULL WHERE "TenantId"=a AND "RunId"=run;
+        RAISE EXCEPTION 'PaidAmount lowered without reversal';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+
+    INSERT INTO "VendorPaymentReversals" ("TenantId","ReversalId","RunId","TargetSequence","Amount","TargetReference","Status","Reason","RequestedById","RequestedByEmail","RequestedByRole")
+        VALUES (a,rev_id,run,2,150000,'PC-02','Pending','Ghi nham so tien can dao',actor,a::text || '@example.invalid','Accountant');
+    BEGIN
+        INSERT INTO "VendorPaymentReversals" ("TenantId","ReversalId","RunId","TargetSequence","Amount","TargetReference","Reason","RequestedById","RequestedByEmail","RequestedByRole")
+            VALUES (a,gen_random_uuid(),run,1,100000,'PC-01','Yeu cau thu hai',actor,'other@example.invalid','Accountant');
+        RAISE EXCEPTION 'Two pending reversals accepted for the same payable';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+    BEGIN
+        UPDATE "VendorPaymentReversals" SET "Reason"='Changed reason' WHERE "TenantId"=a AND "ReversalId"=rev_id;
+        RAISE EXCEPTION 'Original reason modified';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        INSERT INTO "VendorPayments" ("TenantId","RunId","Sequence","Kind","ReversesSequence","Amount","PaidDate","Reference","ActorId","ActorEmail","WorkRole")
+            VALUES (a,run,3,'Reversal',2,-149999,'2026-12-17','PC-02',approver,'mgr@example.invalid','Manager');
+        RAISE EXCEPTION 'Partial reversal accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    BEGIN
+        INSERT INTO "VendorPayments" ("TenantId","RunId","Sequence","Kind","ReversesSequence","Amount","PaidDate","Reference","ActorId","ActorEmail","WorkRole")
+            VALUES (a,run,3,'Reversal',2,-150000,'2026-12-17','PC-02',actor,a::text || '@example.invalid','Manager');
+        RAISE EXCEPTION 'Original recorder reversed own payment';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    INSERT INTO "VendorPayments" ("TenantId","RunId","Sequence","Kind","ReversesSequence","Amount","PaidDate","Reference","ActorId","ActorEmail","WorkRole")
+        VALUES (a,run,3,'Reversal',2,-150000,'2026-12-17','PC-02',approver,'mgr@example.invalid','Manager');
+    UPDATE "VendorPayables" SET "PaidAmount"=100000, "PaidAt"=NULL WHERE "TenantId"=a AND "RunId"=run;
+    UPDATE "VendorPaymentReversals" SET "Status"='Approved',"ResolvedById"=approver,"ResolvedByEmail"='mgr@example.invalid',"ResolvedByRole"='Manager',"ReversalSequence"=3,"ResolvedAt"=clock_timestamp()
+        WHERE "TenantId"=a AND "ReversalId"=rev_id;
+    BEGIN
+        UPDATE "VendorPaymentReversals" SET "Status"='Rejected',"DecisionNote"='thu sua lai' WHERE "TenantId"=a AND "ReversalId"=rev_id;
+        RAISE EXCEPTION 'Resolved reversal modified';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    BEGIN
+        DELETE FROM "VendorPaymentReversals";
+        RAISE EXCEPTION 'Reversal deleted';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
 
     INSERT INTO "ReconciliationRows" ("TenantId","RunId","Source","RowNumber","WorkerCode","Hours","Ot","Amount") VALUES
         (a,run,'factory',2,'001',8,0,200000),
@@ -135,7 +183,7 @@ BEGIN
     END;
     PERFORM set_config('vendorcheck.tenant_id', b::text, true);
     IF EXISTS (SELECT FROM "ApprovalEvents") THEN RAISE EXCEPTION 'Approval data leak'; END IF;
-    IF EXISTS (SELECT FROM "VendorPayables") OR EXISTS (SELECT FROM "VendorPayments") THEN
+    IF EXISTS (SELECT FROM "VendorPayables") OR EXISTS (SELECT FROM "VendorPayments") OR EXISTS (SELECT FROM "VendorPaymentReversals") THEN
         RAISE EXCEPTION 'Payable data leak';
     END IF;
     IF EXISTS (SELECT FROM "VendorContracts") THEN RAISE EXCEPTION 'Rate card data leak'; END IF;

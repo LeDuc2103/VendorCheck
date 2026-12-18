@@ -33,7 +33,7 @@ public sealed class ReconciliationsController(ReconciliationService service, Ven
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, [FromQuery] bool includeContract = false)
     {
-        await using var tx = await db.Database.BeginTransactionAsync();
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead);
         await db.SetTenant(TenantId);
         var detail = await History.Detail(db, TenantId, id, includeContract);
         return detail == null ? NotFound() : Ok(detail);

@@ -203,7 +203,7 @@ export function payableReport(
     ['Công nợ quá hạn (đ)',exact(totals.totalOverdue)],
     ['Sắp đến hạn ≤ 7 ngày (đ)',exact(totals.totalDueSoon)],
     ['Quy tắc tính','Chỉ tính các kỳ đã duyệt và khóa kỳ. Quá hạn khi còn số dư và hạn thanh toán nhỏ hơn ngày đối chiếu theo giờ Việt Nam.'],
-    ['Thanh toán từng phần','Tổng đã thanh toán bằng tổng các đợt thanh toán đã ghi nhận. Số vượt 15 chữ số được lưu dạng văn bản để giữ chính xác.']
+    ['Thanh toán từng phần','Tổng đã trả gồm các đợt thanh toán cộng với các bút toán đảo âm. Số vượt 15 chữ số được lưu dạng văn bản để giữ chính xác.']
   ])
   overview.autoFilter=undefined
   overview.getColumn(1).width=32
@@ -236,13 +236,13 @@ export function payableReport(
   const detailSheet=addSheet(book,'Chi tiết công nợ',[
     'Mã nhà thầu','Tên nhà thầu','Kỳ đối soát','Phiên bản','Ngày duyệt','Hạn thanh toán',
     'Trạng thái trả','Tình trạng hạn','Số ngày quá hạn','Tổng phải trả (đ)','Đã thanh toán (đ)',
-    'Còn phải trả (đ)','Số đợt trả','Ngày trả gần nhất','Ghi chú hạn thanh toán'
+    'Còn phải trả (đ)','Số đợt trả còn hiệu lực','Ngày trả gần nhất','Ghi chú hạn thanh toán','Chờ duyệt đảo'
   ],views.map(v=>[
     v.item.code,v.item.vendor,monthLabel(v.item.month),'#'+v.item.version,
     new Date(v.item.approvedAt).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),
     formatDate(v.item.dueDate),payableStatusNames[v.item.status],dueLabel(v),
     v.daysOverdue||null,exact(v.total),exact(v.paid),exact(v.remaining),
-    v.item.paymentCount,formatDate(v.item.lastPaidDate),v.item.dueDateNote??''
+    v.item.paymentCount,formatDate(v.item.lastPaidDate),v.item.dueDateNote??'',v.item.hasPendingReversal?'Có':'Không'
   ]))
   detailSheet.getColumn(2).width=30
   detailSheet.getColumn(8).width=28
@@ -251,13 +251,22 @@ export function payableReport(
 
   const historySheet=addSheet(book,'Lịch sử thanh toán',[
     'Mã nhà thầu','Tên nhà thầu','Kỳ đối soát','Phiên bản','Đợt','Ngày thanh toán',
-    'Số tiền thanh toán (đ)','Mã chứng từ','Ghi chú','Người ghi nhận','Vai trò','Thời điểm ghi nhận'
+    'Số tiền thanh toán (đ)','Mã chứng từ','Ghi chú','Người ghi nhận / Duyệt','Vai trò','Thời điểm ghi nhận',
+    'Loại giao dịch','Trạng thái / Tham chiếu','Người đề xuất đảo','Lý do yêu cầu đảo','Ghi chú duyệt đảo'
   ],relevantPayments.map(p=>{
     const item=itemByRun.get(p.runId)!
+    const isRev=p.kind==='Reversal'
+    const statusText=isRev
+      ?'Đảo đợt #'+p.reversesSequence
+      :p.reversedBySequence?'Đã hủy/đảo bởi đợt #'+p.reversedBySequence:'Hiệu lực'
+    const requester=isRev&&p.requestedByEmail
+      ?p.requestedByEmail+(p.requestedByRole?' ('+(roleNames[p.requestedByRole]??p.requestedByRole)+')':'')
+      :''
     return [
       item.code,item.vendor,monthLabel(item.month),'#'+item.version,p.sequence,formatDate(p.paidDate),
       exact(BigInt(p.amount)),p.reference,p.note??'',p.actorEmail,roleNames[p.workRole]??p.workRole,
-      new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})
+      new Date(p.createdAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),
+      isRev?'Bút toán đảo':'Thanh toán',statusText,requester,p.reversalReason??'',p.reversalDecisionNote??''
     ]
   }))
   historySheet.getColumn(2).width=30
@@ -266,6 +275,13 @@ export function payableReport(
   historySheet.getColumn(9).width=36
   historySheet.getColumn(10).width=28
   historySheet.getColumn(12).width=24
+  historySheet.getColumn(13).width=16
+  historySheet.getColumn(14).width=28
+  historySheet.getColumn(15).width=32
+  for(const col of [16,17]){
+    historySheet.getColumn(col).width=42
+    historySheet.getColumn(col).alignment={wrapText:true,vertical:'middle'}
+  }
 
   return book
 }

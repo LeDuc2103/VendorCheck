@@ -3,7 +3,9 @@ import {parseThreshold} from './costs.ts'
 
 export type PayableStatus='Unpaid'|'Partial'|'Paid'
 export type DueState='overdue'|'dueSoon'|'onTrack'|'noDueDate'|'settled'
-export type PayableFilter='all'|'open'|'overdue'|'dueSoon'|'partial'|'unpaid'|'noDueDate'|'paid'
+export type PayableFilter='all'|'open'|'overdue'|'dueSoon'|'partial'|'unpaid'|'noDueDate'|'pendingReversal'|'paid'
+export type PaymentKind='Payment'|'Reversal'
+export type ReversalStatus='Pending'|'Approved'|'Rejected'|'Cancelled'
 
 export type PayableItem={
   runId:string
@@ -17,6 +19,9 @@ export type PayableItem={
   paidAmount:string
   remainingAmount:string
   paymentCount:number
+  ledgerCount?:number
+  reversalCount?:number
+  hasPendingReversal?:boolean
   dueDate:string|null
   dueDateNote?:string|null
   dueDateByEmail?:string|null
@@ -30,6 +35,9 @@ export type PayableItem={
 export type PaymentTranche={
   runId:string
   sequence:number
+  kind?:PaymentKind
+  reversesSequence?:number|null
+  reversedBySequence?:number|null
   amount:string
   paidDate:string
   reference:string
@@ -38,10 +46,35 @@ export type PaymentTranche={
   actorEmail:string
   workRole:WorkRole
   createdAt:string
+  requestedByEmail?:string|null
+  requestedByRole?:WorkRole|null
+  reversalReason?:string|null
+  reversalDecisionNote?:string|null
 }
 
-export type PayablesResponse={today:string,items:PayableItem[],payments?:PaymentTranche[]}
-export type PayableDetailResponse={today:string,item:PayableItem,payments:PaymentTranche[]}
+export type PaymentReversal={
+  reversalId:string
+  runId:string
+  targetSequence:number
+  amount:string
+  targetReference:string
+  status:ReversalStatus
+  reason:string
+  requestedById:string
+  requestedByEmail:string
+  requestedByRole:WorkRole
+  createdAt:string
+  resolvedById:string|null
+  resolvedByEmail:string|null
+  resolvedByRole:WorkRole|null
+  decisionNote:string|null
+  reversalSequence:number|null
+  resolvedAt:string|null
+  originalActorId:string
+}
+
+export type PayablesResponse={today:string,items:PayableItem[],payments?:PaymentTranche[],reversals?:PaymentReversal[]}
+export type PayableDetailResponse={today:string,item:PayableItem,payments:PaymentTranche[],reversals?:PaymentReversal[]}
 
 export type PayableView={
   item:PayableItem
@@ -84,12 +117,20 @@ export type PayableTotals={
   unpaidCount:number
   noDueDateCount:number
   settledCount:number
+  pendingReversalCount:number
 }
 
 export const payableStatusNames:Record<PayableStatus,string>={
   Unpaid:'Chưa thanh toán',
   Partial:'Thanh toán một phần',
   Paid:'Đã thanh toán'
+}
+
+export const reversalStatusNames:Record<ReversalStatus,string>={
+  Pending:'Chờ duyệt đảo',
+  Approved:'Đã duyệt đảo',
+  Rejected:'Từ chối đảo',
+  Cancelled:'Đã rút lại'
 }
 
 export const payableFilterNames:Record<PayableFilter,string>={
@@ -100,6 +141,7 @@ export const payableFilterNames:Record<PayableFilter,string>={
   partial:'Thanh toán một phần',
   unpaid:'Chưa thanh toán',
   noDueDate:'Chưa đặt hạn',
+  pendingReversal:'Chờ duyệt đảo',
   paid:'Đã tất toán'
 }
 
@@ -172,11 +214,12 @@ export function analyzePayables(items:PayableItem[],today:string){
   const totals:PayableTotals={
     totalPayable:0n,totalPaid:0n,totalRemaining:0n,totalOverdue:0n,totalDueSoon:0n,
     count:views.length,openCount:0,overdueCount:0,dueSoonCount:0,partialCount:0,
-    unpaidCount:0,noDueDateCount:0,settledCount:0
+    unpaidCount:0,noDueDateCount:0,settledCount:0,pendingReversalCount:0
   }
   const vendorMap=new Map<string,VendorPayableSummary>()
   for(const view of views){
     const {item,total,paid,remaining,dueState}=view
+    if(item.hasPendingReversal) totals.pendingReversalCount++
     totals.totalPayable+=total
     totals.totalPaid+=paid
     totals.totalRemaining+=remaining
@@ -238,6 +281,7 @@ export function filterPayables(views:PayableView[],filter:PayableFilter,vendorId
     if(filter==='partial' && v.item.status!=='Partial') return false
     if(filter==='unpaid' && v.item.status!=='Unpaid') return false
     if(filter==='noDueDate' && v.dueState!=='noDueDate') return false
+    if(filter==='pendingReversal' && !v.item.hasPendingReversal) return false
     if(filter==='paid' && v.remaining>0n) return false
     if(!q) return true
     const period=v.item.month.slice(5,7)+'/'+v.item.month.slice(0,4)
@@ -249,11 +293,25 @@ export function selectedPayable(filtered:PayableView[],selectedId:string):Payabl
   return selectedId?filtered.find(v=>v.item.runId===selectedId):filtered[0]
 }
 
-export function paymentReferenceError(input:string,payments:Pick<PaymentTranche,'reference'|'sequence'>[]){
+export function paymentReferenceError(
+  input:string,
+  payments:Pick<PaymentTranche,'reference'|'sequence'|'kind'|'reversedBySequence'>[]
+){
   const key=input.trim().normalize().toUpperCase()
   if(!key)return null
-  const used=payments.find(p=>p.reference.trim().normalize().toUpperCase()===key)
+  const used=payments.find(p=>p.kind!=='Reversal' && !p.reversedBySequence && p.reference.trim().normalize().toUpperCase()===key)
   return used?'Mã chứng từ đã dùng ở đợt #'+used.sequence+' của khoản công nợ này. Hãy kiểm tra lại lịch sử thanh toán.':null
+}
+
+export function canApproveReversal(
+  reversal:Pick<PaymentReversal,'status'|'requestedById'|'originalActorId'>,
+  workRole:WorkRole,
+  userId:string
+){
+  return reversal.status==='Pending'
+    && (workRole==='Owner'||workRole==='Manager')
+    && userId!==reversal.requestedById
+    && userId!==reversal.originalActorId
 }
 
 export function parsePaymentAmount(input:string,remaining:bigint):{amount:string|null,error:string|null}{
