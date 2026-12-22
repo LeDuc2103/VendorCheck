@@ -1,6 +1,13 @@
 # Local Windows helper to manage the Vercel/Neon cloud database safely.
-param([switch]$Migrate, [switch]$InitAdmin, [switch]$ShowAdmin, [switch]$ResetAdmin, [switch]$VerifyRestore)
+param([switch]$Migrate, [switch]$InitAdmin, [switch]$ShowAdmin, [switch]$ResetAdmin, [switch]$VerifyRestore, [switch]$SaveBackup)
 $ErrorActionPreference = 'Stop'
+if ($SaveBackup -and (!$VerifyRestore -or $Migrate -or $InitAdmin -or $ShowAdmin -or $ResetAdmin)) {
+    throw 'Use -SaveBackup only with -VerifyRestore.'
+}
+if ($VerifyRestore -or $Migrate) {
+    $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $env:PGCLIENTENCODING = 'UTF8'
+}
 $env:Path = "$env:USERPROFILE\tools\dotnet;$env:USERPROFILE\tools\pgsql\bin;$env:APPDATA\npm;$env:Path"
 $env:DOTNET_ROOT = Split-Path -Parent (Get-Command dotnet.exe).Source
 $root = Split-Path -Parent $PSScriptRoot
@@ -63,8 +70,15 @@ if ($Migrate) {
     $sql = ($sqlLines -join "`n")
     $guardPattern = "IF current_database\(\) <> 'vendorcheck' OR current_user <> 'vendorcheck_owner'\s+OR current_schema <> 'public' OR inet_server_port\(\) <> 55432 THEN"
     $sql = [regex]::Replace($sql, $guardPattern, "IF current_schema <> 'public' THEN")
-    $sql | psql $unpooled -X -q -v ON_ERROR_STOP=1
-    if ($LASTEXITCODE -ne 0) { throw 'Cloud migration failed.' }
+    $caPem = Join-Path ([IO.Path]::GetTempPath()) ("vc-ca-" + [guid]::NewGuid().ToString('N') + '.pem')
+    try {
+        Export-WindowsRootCaPem $caPem
+        $sourceUrl = Ensure-PgSsl $unpooled $caPem
+        $sql | psql $sourceUrl -X -q -v ON_ERROR_STOP=1
+        if ($LASTEXITCODE -ne 0) { throw 'Cloud migration failed.' }
+    } finally {
+        if (Test-Path -LiteralPath $caPem) { Remove-Item -LiteralPath $caPem -Force }
+    }
     Write-Host 'Cloud migrations are up to date.'
     return
 }
@@ -231,15 +245,60 @@ ROLLBACK;
                 throw 'Restricted vendorcheck_app RLS verification failed on restored database.'
             }
         }
+        if ($src.migrations -ge 12) {
+            $billing = @'
+SELECT (SELECT count(*) FROM public."PlanPrices"),
+    (SELECT count(*) FROM public."PlanPrices" WHERE "Amount" IS NOT NULL),
+    (SELECT count(*) FROM public."SubscriptionOrders"),
+    (SELECT count(*) FROM public."SubscriptionReceipts");
+'@
+            $before = $billing | psql $sourceUrl -X -qAt -v ON_ERROR_STOP=1
+            if ($LASTEXITCODE -or !$before) { throw 'Cannot verify source subscription tables.' }
+            $after = $billing | psql $tempUrl -X -qAt -v ON_ERROR_STOP=1
+            if ($LASTEXITCODE -or $before -ne $after -or $before -notmatch '^8\|') { throw 'Subscription restore mismatch.' }
+            Write-Host "Verified pricing rows, active prices, orders and receipts: $after"
+        }
+        if ($SaveBackup) {
+            Add-Type -AssemblyName System.Security
+            $base = Join-Path $env:LOCALAPPDATA 'VendorCheck'
+            $folder = Join-Path $base 'backups'
+            $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+            foreach ($dir in @($base,$folder)) {
+                if ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    throw 'Unexpected link in backup path.'
+                }
+                $rules = (Get-Acl -LiteralPath $dir).GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])
+                foreach ($rule in $rules) {
+                    if ($rule.AccessControlType -eq 'Allow' -and !$rule.IdentityReference.Equals($sid)) {
+                        throw 'Use the private VendorCheck backup folder on this Windows account.'
+                    }
+                }
+            }
+            $name = 'vc-neon-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N') + '.sql.dpapi'
+            $target = Join-Path $folder $name
+            $bytes = [Text.Encoding]::UTF8.GetBytes(($dumpLines -join [char]10) + [char]10)
+            $wrapped = [Security.Cryptography.ProtectedData]::Protect($bytes,$null,'CurrentUser')
+            $file = [IO.File]::Open($target,'CreateNew','Write','None')
+            try { $file.Write($wrapped,0,$wrapped.Length) } finally { $file.Dispose() }
+            $read = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($target),$null,'CurrentUser')
+            $hash = [Security.Cryptography.SHA256]::Create()
+            try {
+                if ([Convert]::ToBase64String($hash.ComputeHash($bytes)) -cne [Convert]::ToBase64String($hash.ComputeHash($read))) {
+                    throw 'Backup readback failed.'
+                }
+            } finally { $hash.Dispose() }
+            Write-Host "Verified encrypted Neon backup: $name"
+        }
         Write-Host ("Neon isolated restore verified (TLS verify-full): tables={0}, rls={1}, policies={2}, triggers={3}, migrations={4}, admins={5}, appRls=ok" -f $dst.tables, $dst.rls, $dst.policies, $dst.triggers, $dst.migrations, $dst.admins)
     } finally {
         if ($created) {
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$tempDb' AND pid <> pg_backend_pid(); DROP DATABASE IF EXISTS ""$tempDb"";" |
                 psql $sourceUrl -X -q -v ON_ERROR_STOP=1 | Out-Null
+            if ($LASTEXITCODE) { throw 'Cannot remove temporary verification database.' }
         }
         if (Test-Path -LiteralPath $caPem) { Remove-Item -LiteralPath $caPem -Force -ErrorAction SilentlyContinue }
     }
     return
 }
 
-Write-Host 'Usage: backend/cloud-init.ps1 -Migrate | -InitAdmin | -ShowAdmin | -ResetAdmin | -VerifyRestore'
+Write-Host 'Usage: backend/cloud-init.ps1 -Migrate | -InitAdmin | -ShowAdmin | -ResetAdmin | -VerifyRestore [-SaveBackup]'

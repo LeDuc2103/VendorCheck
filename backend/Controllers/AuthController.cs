@@ -26,7 +26,7 @@ public sealed class AuthController(AuthService auth) : ControllerBase
         return await SignIn(result.Account);
     }
 
-    [HttpGet("me")]
+    [HttpGet("me"), AllowRenewal]
     public IActionResult Me() => Ok(Current(User));
 
     [HttpPost("logout"), AllowAnonymous]
@@ -38,6 +38,12 @@ public sealed class AuthController(AuthService auth) : ControllerBase
     }
 
     private async Task<IActionResult> SignIn(Account account)
+    {
+        await HttpContext.SignInAsync(Principal(account));
+        return Ok(account);
+    }
+
+    internal static ClaimsPrincipal Principal(Account account)
     {
         var identity = new ClaimsIdentity(new[]
         {
@@ -53,8 +59,7 @@ public sealed class AuthController(AuthService auth) : ControllerBase
             new Claim("access_until", account.AccessUntil?.ToString("O") ?? ""),
             new Claim(ClaimTypes.Role, account.Role)
         }, CookieAuthenticationDefaults.AuthenticationScheme);
-        await HttpContext.SignInAsync(new ClaimsPrincipal(identity));
-        return Ok(account);
+        return new ClaimsPrincipal(identity);
     }
 
     internal static Account Current(ClaimsPrincipal user) => new(

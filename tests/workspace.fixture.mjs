@@ -6,6 +6,11 @@ export function fixture(){
   const long=params.has('long')
   const name=long?'Doanh nghiệp '+ 'D'.repeat(152):'Công ty TNHH Minh Phát'
   const user={userId:'demo',role:role==='Admin'?'Admin':'Owner',workRole:role,email:'demo@example.invalid',company:name,plan:'Pro',accessUntil:'2027-06-30',daysLeft:190}
+  if(params.has('expired'))Object.assign(user,{renewalOnly:true,accessUntil:'2026-12-01',daysLeft:-21})
+  const plans=[{name:'Trial',users:2,vendors:3},{name:'Basic',users:5,vendors:10},{name:'Pro',users:null,vendors:null}]
+  const prices=plans.slice(1).flatMap(({name:plan})=>[1,3,6,12].map(months=>({plan,months,revision:0,
+    amount:plan==='Basic'?null:months*100000,until:plan==='Pro'||params.has('expired')?'2027-07-31':null})))
+  let order
   const vendors=['An Phú','Tân Thành','Hoàng Minh','Đông Nam','Đại Phát','Quang Huy','Nam Sơn','Hòa Bình']
     .map((v,i)=>({vendorId:String(i),code:'NT-0'+(i+1),name:'Dịch vụ '+v+(long?'X'.repeat(120):''),isArchived:false}))
   const runs=vendors.map(({vendorId,code,name},i)=>{
@@ -35,12 +40,27 @@ export function fixture(){
         if(window.writes.length===1)throw new TypeError('Connection lost')
         return Response.json({code:'latest_changed'},{status:409})
       }
-      window.writes.push({url,data:JSON.parse(options.body)})
+      const data=JSON.parse(options.body)
+      if(url==='admin/subscriptions/prices')Object.assign(prices.find(p=>p.months===data.months&&p.plan===data.plan),data)
+      if(url==='subscriptions/orders')order={...data,code:'VCK0123456789ABCDEF',status:'Pending',
+        createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+1800000).toISOString()}
+      if(url.endsWith('/cancel'))order.status='Cancelled'
+      window.writes.push({url,data})
       return Response.json({state:'Approved'})
     }
     if(url==='auth/me')return role==='guest'?new Response('',{status:401}):Response.json(user)
+    if(url==='admin/subscriptions')return Response.json({prices,receipts:[],orders:[],configuration:{ready:false}})
+    if(url==='subscriptions'){
+      if(window.paid&&order){
+        Object.assign(order,{status:'Paid',accessUntil:'2027-07-31'})
+        Object.assign(user,{renewalOnly:false,accessUntil:order.accessUntil,daysLeft:221})
+      }
+      return Response.json({tenantRevision:0,plan:user.plan,prices,accessUntil:user.accessUntil,now:new Date().toISOString(),today,
+        configured:!params.has('disabled'),orders:order?[order]:[],checkout:order?.status==='Pending'?
+          {code:order.code,bank:'DemoBank',bin:'000000',accountNumber:'0000000000',holder:'DEMO TEST'}:null})
+    }
     if(url==='admin')return Response.json({today,companies:[{tenantId:'sample',name,accessUntil:'2027-06-30',plan:'Pro',isBlocked:false}],
-      events:[],methods:[],users:[{...user,tenantId:'sample',email:'demo@example.invalid',workRole:'Owner'}],plans:[{name:'Pro',users:null,vendors:null}]})
+      events:[],methods:[],users:[{...user,tenantId:'sample',email:'demo@example.invalid',workRole:'Owner'}],plans})
     if(url==='reconciliations'||url.endsWith('/data'))return Response.json(catalog)
     if(url.endsWith('/costs'))return Response.json(runs.map(r=>({...r,factory:'96000000',invoiced:'97000000',higher:'1000000',lower:'0'})))
     if(url.endsWith('/approval')){

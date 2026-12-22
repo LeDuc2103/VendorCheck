@@ -53,6 +53,9 @@ async function scenario(sheet){
           Math.abs(cover.bottom-panel.top)>1||Math.abs(cover.right-root.clientWidth)>1)||
           footer.bottom+scrollY<h-1)issues.push(page+' '+w+' layout gap')
         if(page==='login'&&h>=640&&root.scrollHeight>h+1)issues.push('login '+w+' extra height '+(root.scrollHeight-h))
+      }else if(q('.renewal')){
+        if(q('.desktop-rail,.mobile-nav,.home-metrics'))throw Error('Expired business access')
+        continue
       }else if(q('.work-area').clientWidth!==q('main').offsetWidth)issues.push(page+' '+w+' limited width')
       if(role!=='guest'&&w<=760){
         const nav=q('.mobile-nav').getBoundingClientRect()
@@ -73,7 +76,35 @@ async function scenario(sheet){
   }
   await wait(()=>q('footer')&&!q('.desktop-rail button:disabled'),'start')
   await wait(()=>document.images.length&&[...document.images].every(i=>i.complete&&i.naturalWidth>0),'brand image')
-  if(role==='guest'){
+  async function purchase(expired){
+    await wait(()=>q('.offers'),'billing offers')
+    layouts('Bảng giá')
+    if(new URLSearchParams(location.search).has('disabled')){
+      if(!q('.billing-hint .admin-contact')||q('.offers button:enabled,.qr-checkout')||window.writes.length)
+        throw Error('QR must be unavailable before configuration')
+      return
+    }
+    if(!q('.offers article:first-child .admin-contact')&&!q('.offers article:first-child button:disabled'))throw Error('Unpriced plan')
+    window.confirm=()=>true
+    click('.billing-terms','3 tháng')
+    await wait(()=>q('.offers').textContent.includes('300.000'),'3 months')
+    click('.offers','Gia hạn Pro')
+    await wait(()=>q('.qr-side svg[width="242"]'),'local QR')
+    if(!q('.qr-info').textContent.includes('VCK0123456789ABCDEF')||q('.qr-side img'))throw Error('Bank transfer')
+    layouts('QR')
+    if(!expired){
+      click('.qr-info','Hủy đơn chưa chuyển')
+      await wait(()=>q('.offers')&&q('.order-history').textContent.includes('Đã hủy'),'cancel order')
+      return
+    }
+    window.paid=true
+    document.dispatchEvent(new Event('visibilitychange'))
+    await wait(()=>q('.home-metrics')&&!q('.renewal'),'restored access')
+    if(!document.body.textContent.includes('Đã gia hạn thành công'))throw Error('Renewal notice')
+  }
+  if(q('.renewal')){
+    await purchase(true)
+  }else if(role==='guest'){
     layouts('login')
     if(!q('input[autocomplete=username]')||!q('input[autocomplete=current-password]'))throw Error('Login')
     const form=q('.auth form')
@@ -93,8 +124,24 @@ async function scenario(sheet){
     await wait(()=>!form.elements.code&&!form.elements.newPassword,'cancel OTP')
   }else if(role==='Admin'){
     layouts('Doanh nghiệp')
-    for(const name of ['Tài khoản','Nhà thầu','Đối soát','Nhật ký','Gói dịch vụ','Lưu trữ','Chi phí','Hợp đồng','Công nợ'])await visit(name)
+    for(const name of ['Tài khoản','Nhà thầu','Đối soát','Nhật ký','Lưu trữ','Chi phí','Hợp đồng','Công nợ'])await visit(name)
     if(!q('.payable-detail')||q('.reminder-settings')||q('.payable-forms'))throw Error('Admin permissions')
+    await visit('Gói dịch vụ')
+    await wait(()=>q('.billing-guide'),'admin prices')
+    if(!q('.billing-guide').textContent.includes('Chưa mở QR'))throw Error('Setup status')
+    q('.billing-guide summary').click()
+    layouts('Cấu hình SePay')
+    q('[aria-label="Chỉnh giá Basic 3 tháng"]').click()
+    await wait(()=>q('.price-editor input'),'price editor')
+    layouts('Sửa giá')
+    const field=q('.price-editor input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,'390000')
+    field.dispatchEvent(new Event('input',{bubbles:true}))
+    window.confirm=()=>true
+    await wait(()=>q('.price-editor .primary:enabled'),'valid price')
+    click('.price-editor','Lưu giá')
+    await wait(()=>q('.plans').textContent.includes('390.000'),'new price')
+    if(window.writes.at(-1).data.months!==3||window.writes.at(-1).data.amount!==390000)throw Error('Updated price')
   }else{
     await wait(()=>q('.home-metrics'),'overview')
     layouts('Tổng quan')
@@ -179,6 +226,8 @@ async function scenario(sheet){
     await visit('Công nợ')
     if(!!q('.reminder-settings')!==(role!=='Reconciler'))throw Error('Reminder permissions')
     await visit('Phê duyệt')
+    if(nav.includes('Gói dịch vụ')!==(role==='Owner'))throw Error('Billing permissions')
+    if(role==='Owner'){await visit('Gói dịch vụ');await purchase(false)}
   }
   if(issues.length)throw Error(issues.slice(0,12).join(' / '))
 }
@@ -190,7 +239,7 @@ test('giao diện VendorCheck theo vai trò tại 15 kích thước',async t=>{
   const script='('+fixture.toString()+')();('+scenario.toString()+')('+JSON.stringify(sheet)+').then(()=>parent.document.body.dataset.test="passed",e=>parent.document.body.dataset.test=e.message)'
   const server=await browserServer(script)
   t.after(server.close)
-  for(const role of ['guest','Owner','Reconciler','Accountant','Manager','Admin']){
+  for(const role of ['guest','Owner','Reconciler','Accountant','Manager','Admin','Owner&expired=1','Owner&expired=1&disabled=1']){
     await t.test(role,()=>checkBrowser(server,'width=390&height=844&long=1&role='+role,'1440,960'))
   }
 })

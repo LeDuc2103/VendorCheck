@@ -1,3 +1,4 @@
+import {createHmac} from 'node:crypto'
 import {mockDelivery} from './mock-delivery.ts'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
@@ -209,7 +210,11 @@ test('lưu phiên bản, kiểm tra chéo doanh nghiệp, khóa, nhật ký và 
   const activeBeforeExpiry=await login(email,password)
   await post(access,{accessUntil:'2020-01-01'})
   await request(detail,activeBeforeExpiry,undefined,401)
-  await login(email,password,undefined,403)
+  const renewal=await login(email,password)
+  assert.equal((await (await request('auth/me',renewal)).json()).renewalOnly,true)
+  await request(detail,renewal,undefined,401)
+  await request('payables',renewal,undefined,401)
+  await request('reconciliations',renewal,undefined,401)
   await post(access,{accessUntil:'2099-12-31'})
   await request(detail,activeBeforeExpiry,undefined,401)
   cookie=await login(email,password)
@@ -1292,5 +1297,148 @@ test('nhắc công nợ qua email theo ngày Việt Nam, đúng người, không
     assert.equal(skipped.attemptDay,null)
     assert.deepEqual(await (await dispatch()).json(),{sent:1,failed:0})
     assert.equal(delivery.reminders.at(-1)!.to,c.owner.email)
+  })
+})
+
+test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',async t=>{
+  const adminRoute='admin/subscriptions'
+  const dashboard=async()=> (await request(adminRoute,admin)).json()
+  const price={plan:'Basic',months:3,revision:0,amount:390000,tenantRevision:0}
+  const path='subscriptions/orders'
+  const get=async(s:string)=>(await request('subscriptions',s)).json()
+  const id=(await post('companies',{name:'Subscription demo',plan:'Trial',accessUntil:'2099-01-31'})).tenantId
+  const root='companies/'+id
+  const owner=await post(root+'/users',{email:crypto.randomUUID()+'@example.invalid',phone,workRole:'Owner'})
+  const other=await post(root+'/users',{email:crypto.randomUUID()+'@example.invalid',phone,workRole:'Accountant'})
+  const pass=crypto.randomUUID(),pass2=crypto.randomUUID()
+  let s=await login(owner.email,owner.password,pass)
+  const a=await login(other.email,other.password,pass2)
+  price.tenantRevision=(await get(s)).tenantRevision
+  const load=async()=> (await get(s)).orders
+  let number=101
+  async function notify(code:string,changes:object={},age=0,bad=false){
+    const body=JSON.stringify({id:number++,gateway:'DemoBank',accountNumber:'0000000000',code,subAccount:null,
+      transferAmount:390000,transferType:'in',content:'Thanh toan '+code,
+      transactionDate:new Date(Date.now()+7*3600000).toISOString().slice(0,19).replace('T',' '),...changes},null,2)
+    const ts=String(Math.floor(Date.now()/1000)-age)
+    const sig=createHmac('sha256',process.env.VC_SEPAY_HMAC_SECRET!).update(ts+'.'+body).digest('hex')
+    return fetch(api+'/webhooks/sepay',{method:'POST',body:bad?body+' ':body,headers:{
+      'Content-Type':'application/json','X-SePay-Timestamp':ts,'X-SePay-Signature':'sha256='+sig}})
+  }
+  async function deliver(code:string,changes:object={}){
+    const response=await notify(code,changes)
+    assert.equal(response.status,201)
+    assert.deepEqual(await response.json(),{success:true})
+  }
+  await t.test('chỉ Admin đặt giá, chỉ chủ được mua, không có giá thì không lập đơn',async()=>{
+    const config=await dashboard()
+    assert.equal(config.configuration.ready,true)
+    assert.equal(config.prices.length,8)
+    assert.equal(config.prices.every((p:any)=>p.amount===null),true)
+    await request(adminRoute,s,undefined,403)
+    await request(adminRoute+'/prices',s,price,403)
+    await request('subscriptions',a,undefined,403)
+    await request(path,a,price,403)
+    await request(path,admin,price,403)
+    await request(path,s,price,409)
+    for(const invalid of [{plan:'Trial'},{amount:undefined},{amount:0},{months:2},{amount:3.5}])
+      await request(adminRoute+'/prices',admin,{...price,...invalid},400)
+    const updated=await post('subscriptions/prices',price)
+    await request(adminRoute+'/prices',admin,price,409)
+    await request(path,s,price,409)
+    Object.assign(price,updated)
+    await request(path,s,{...price,amount:1},409)
+    assert.ok((await (await request('admin',admin)).json()).events.some((e:any)=>e.action.includes('Đổi giá Basic')))
+  })
+  const race=await Promise.all([1,2].map(async()=> (await request(path,s,price)).json()))
+  const code=race[0].code
+  assert.match(code,/^VCK[A-F0-9]{16}$/)
+  assert.equal(race[1].code,code)
+  assert.equal((await load()).length,1)
+  assert.equal((await get(s)).checkout.code,code)
+  await t.test('kiểm tra chữ ký trên JSON gốc, thời gian, ngân hàng và chiều chuyển',async()=>{
+    assert.equal((await notify(code,{},0,true)).status,401)
+    assert.equal((await notify(code,{},301)).status,401)
+    assert.equal((await fetch(api+'/webhooks/sepay',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,401)
+    for(const change of [{id:0},{transferType:'out'},{gateway:'Wrong'},{accountNumber:'9999'},{code:null},{subAccount:'VA'}])
+      await deliver(code,change)
+    assert.equal((await load())[0].status,'Pending')
+    assert.equal((await get(cookie)).orders.length,0)
+    await request(path+'/'+code+'/cancel',cookie,{},404)
+    assert.equal((await dashboard()).receipts.length,0)
+  })
+  await t.test('giữ giá cũ và ngày Trial, một giao dịch đồng thời chỉ cộng hạn một lần',async()=>{
+    const newPrice=await post('subscriptions/prices',{...price,amount:450000})
+    await Promise.all([1,2,3,4].map(()=>deliver(code,{id:900})))
+    const paid=await request('subscriptions',s)
+    s=paid.headers.get('set-cookie')!.split(';')[0]
+    const state=await paid.json()
+    assert.equal(state.plan,'Basic')
+    assert.equal(state.accessUntil,'2099-04-30')
+    assert.equal(state.orders[0].amount,390000)
+    assert.equal(state.orders[0].status,'Paid')
+    assert.equal((await dashboard()).receipts.length,1)
+    await deliver(code,{id:901})
+    assert.equal((await get(s)).accessUntil,state.accessUntil)
+    await request('auth/me',a,undefined,401)
+    await request(path,s,{...price,plan:'Pro'},409)
+    await request(path,s,{...price,...newPrice},409)
+    await request('admin/'+root+'/access',admin,{accessUntil:'2098-01-01',revision:price.tenantRevision},409)
+    Object.assign(price,newPrice,{tenantRevision:state.tenantRevision})
+  })
+  await t.test('thiếu tiền, hủy đơn, webhook muộn, kiểm tra thủ công không tự thay hạn',async()=>{
+    const order=await (await request(path,s,price)).json()
+    await deliver(order.code,{id:902,transferAmount:1})
+    assert.equal((await load())[0].status,'Review')
+    assert.equal((await dashboard()).receipts.find((r:any)=>r.id==='902').outcome,'AmountMismatch')
+    await request(path,s,price,409)
+    await request(adminRoute+'/receipts/902/review',admin,{note:'x'},400)
+    await post('subscriptions/receipts/902/review',{note:'Đã liên hệ đối chiếu'})
+    await request(adminRoute+'/receipts/902/review',admin,{note:'Đã đối chiếu rồi'},409)
+    assert.equal((await load())[0].status,'Cancelled')
+    const cancel=await (await request(path,s,price)).json()
+    await request(path+'/'+cancel.code+'/cancel',s,{})
+    await deliver(cancel.code,{id:903,transferAmount:450000})
+    assert.equal((await load())[0].status,'Cancelled')
+    const late=await (await request(path,s,price)).json()
+    await deliver(late.code,{id:904,transactionDate:'2000-12-01 11:00:00',transferAmount:450000})
+    assert.equal((await load())[0].status,'Review')
+    assert.equal((await get(s)).accessUntil,'2099-04-30')
+    await post('subscriptions/receipts/904/review',{note:'Đã đối chiếu với khách'})
+  })
+  await t.test('gia hạn cùng gói, khóa thủ công và thay đổi quyền chặn đơn cũ',async()=>{
+    const extend=await (await request(path,s,price)).json()
+    await deliver(extend.code,{id:900,transferAmount:450000})
+    assert.equal((await load())[0].status,'Pending')
+    await deliver(extend.code,{transferAmount:450000})
+    const applied=await request('subscriptions',s)
+    s=applied.headers.get('set-cookie')!.split(';')[0]
+    assert.equal((await applied.json()).accessUntil,'2099-07-31')
+    price.tenantRevision=(await get(s)).tenantRevision
+    const pending=await (await request(path,s,price)).json()
+    await post(root+'/access',{blocked:true})
+    await login(owner.email,pass,undefined,403)
+    await deliver(pending.code,{id:905,transferAmount:450000})
+    assert.equal((await dashboard()).receipts.find((r:any)=>r.id==='905').outcome,'Cancelled')
+    await post(root+'/access',{blocked:false})
+    await request('subscriptions',s,undefined,401)
+  })
+  await t.test('hết hạn chỉ chủ qua OTP được gia hạn, không đọc dữ liệu trước khi thanh toán',async()=>{
+    await post(root+'/access',{accessUntil:'2020-01-01'})
+    await login(other.email,pass2,undefined,403)
+    s=await login(owner.email,pass)
+    const account=await (await request('auth/me',s)).json()
+    assert.equal(account.renewalOnly,true)
+    for(const route of ['reconciliations','payables','payables/reminders'])await request(route,s,undefined,401)
+    const pro=await post('subscriptions/prices',{...price,plan:'Pro',months:12,revision:0})
+    const offer=(await get(s)).prices.find((p:any)=>p.plan==='Pro'&&p.months===12)
+    const renew=await (await request(path,s,{...pro,tenantRevision:(await get(s)).tenantRevision})).json()
+    await deliver(renew.code,{id:906,transferAmount:450000})
+    const restored=await (await request('auth/me',s)).json()
+    assert.equal(restored.renewalOnly,false)
+    assert.equal(restored.plan,'Pro')
+    assert.equal(restored.accessUntil,offer.until)
+    await request('reconciliations',s)
+    await post('subscriptions/prices',{...pro,amount:null})
   })
 })

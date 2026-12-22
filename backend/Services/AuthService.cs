@@ -90,7 +90,8 @@ public sealed class AuthService(VendorCheckDbContext db, OtpService otp)
 
         await db.SetTenant(user.TenantId);
         var tenant = await db.Tenants.SingleAsync(t => t.TenantId == user.TenantId);
-        if (user.IsBlocked || tenant.IsBlocked || tenant.AccessUntil < AccessScope.Today) return new(403);
+        if (user.IsBlocked || tenant.IsBlocked || (tenant.AccessUntil < AccessScope.Today &&
+            (user.Role != "Owner" || user.WorkRole != "Owner"))) return new(403);
         if (user.MustChangePassword && input.NewPassword is null) return new(428);
         if (input.NewPassword is string replacement &&
             (string.IsNullOrWhiteSpace(replacement) || replacement == input.Password)) return new(400);
@@ -132,17 +133,26 @@ public sealed class AuthService(VendorCheckDbContext db, OtpService otp)
         await tx.CommitAsync();
     }
 
-    public async Task<bool> IsMember(Account account)
+    public async Task<Account?> ValidateSession(Account account, bool allowRenewal)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.SetEmail(account.Email);
         if (!await db.Users.AnyAsync(u => u.UserId == account.UserId && u.Email == account.Email &&
             u.TenantId == account.TenantId && u.Role == account.Role && u.WorkRole == account.WorkRole && !u.IsBlocked &&
-            !u.MustChangePassword && u.VerifiedRevision == u.Revision && u.Revision == account.Revision)) return false;
+            !u.MustChangePassword && u.VerifiedRevision == u.Revision && u.Revision == account.Revision)) return null;
         await db.SetTenant(account.TenantId);
-        var today = AccessScope.Today;
-        return await db.Tenants.AnyAsync(t => t.TenantId == account.TenantId &&
-            !t.IsBlocked && t.Revision == account.TenantRevision &&
-            (t.AccessUntil == null || t.AccessUntil >= today));
+        var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(t => t.TenantId == account.TenantId);
+        if (tenant == null || tenant.IsBlocked) return null;
+        if (tenant.AccessUntil < AccessScope.Today && !(allowRenewal && SubscriptionBilling.IsBuyer(account))) return null;
+        if (tenant.Revision == account.TenantRevision) return account;
+
+        // Keep the paying owner's authenticated checkout alive only across its own payment.
+        // Manual changes, a block or a second change still revoke old cookies.
+        if (!SubscriptionBilling.IsBuyer(account) || tenant.Revision != account.TenantRevision + 1) return null;
+        var recent = DateTimeOffset.UtcNow.AddMinutes(-30);
+        if (!await db.SubscriptionOrders.AnyAsync(o => o.TenantId == account.TenantId &&
+            o.BuyerId == account.UserId && o.TenantRevision == account.TenantRevision && o.Status == "Paid" &&
+            o.PaidAt >= recent && o.AccessUntil == tenant.AccessUntil && o.Plan == tenant.Plan)) return null;
+        return account with { TenantRevision = tenant.Revision, Plan = tenant.Plan, AccessUntil = tenant.AccessUntil };
     }
 }

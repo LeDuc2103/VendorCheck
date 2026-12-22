@@ -18,6 +18,20 @@ BEGIN
 
     PERFORM set_config('vendorcheck.tenant_id', a::text, true);
     INSERT INTO "Tenants" VALUES (a, 'Test A');
+    IF (SELECT count(*) FROM "PlanPrices") <> 8 THEN RAISE EXCEPTION 'Price catalogue missing'; END IF;
+    UPDATE "PlanPrices" SET "Amount"=9;
+    IF FOUND THEN RAISE EXCEPTION 'Non-admin changed prices'; END IF;
+    INSERT INTO "SubscriptionOrders" ("Code","TenantId","BuyerId","TenantRevision","Plan","Months","Amount",
+        "Bank","AccountNumber","Status","CreatedAt","ExpiresAt")
+    VALUES ('VCK0000000000000001',a,actor,0,'Basic',1,1000,'Demo','0000','Pending',now(),now()+interval '30 min');
+    BEGIN
+        UPDATE "SubscriptionOrders" SET "Amount"=1;
+        RAISE EXCEPTION 'Order amount modified';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    PERFORM set_config('vendorcheck.tenant_id', b::text, true);
+    IF EXISTS (SELECT FROM "SubscriptionOrders") THEN RAISE EXCEPTION 'Billing order leak'; END IF;
+    PERFORM set_config('vendorcheck.tenant_id', a::text, true);
     PERFORM set_config('vendorcheck.auth_email', a::text || '@example.invalid', true);
     INSERT INTO "Users" ("UserId","TenantId","Email","PasswordHash","Role")
         VALUES (actor,a,a::text || '@example.invalid',gen_random_uuid()::text,'Owner');

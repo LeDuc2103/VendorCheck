@@ -294,6 +294,30 @@ namespace VendorCheck.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("VendorCheck.Api.Data.PlanPrice", b =>
+                {
+                    b.Property<string>("Plan")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<int>("Months")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("Amount")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Plan", "Months");
+
+                    b.ToTable("PlanPrices", t =>
+                        {
+                            t.HasCheckConstraint("valid_subscription_price", "\"Plan\" IN ('Basic','Pro') AND \"Months\" IN (1,3,6,12)\nAND (\"Amount\" IS NULL OR \"Amount\" BETWEEN 1 AND 999999999999) AND \"Revision\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("VendorCheck.Api.Data.ReconciliationRow", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -422,6 +446,129 @@ namespace VendorCheck.Api.Migrations
                             t.HasCheckConstraint("run_counts", "\"Matched\" >= 0 AND \"Changed\" >= 0 AND \"MissingFactory\" >= 0 AND \"MissingVendor\" >= 0\nAND \"Duplicate\" >= 0 AND \"Paired\" >= 0 AND \"Paired\" <= \"Matched\" + \"Changed\"");
 
                             t.HasCheckConstraint("run_period", "extract(day from \"Month\") = 1 AND \"Version\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.SubscriptionOrder", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(19)
+                        .HasColumnType("character varying(19)");
+
+                    b.Property<DateOnly?>("AccessUntil")
+                        .HasColumnType("date");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Bank")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("BuyerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Months")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Plan")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("TenantRevision")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Code");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Pending'");
+
+                    b.HasIndex("Plan", "Months");
+
+                    b.HasIndex("TenantId", "CreatedAt");
+
+                    b.ToTable("SubscriptionOrders", t =>
+                        {
+                            t.HasCheckConstraint("valid_subscription_order", "\"Code\" ~ '^VCK[A-F0-9]{16}$' AND \"Amount\" BETWEEN 1 AND 999999999999\nAND \"ExpiresAt\" > \"CreatedAt\" AND \"Status\" IN ('Pending','Expired','Cancelled','Paid','Review')\nAND (\"Status\"='Paid') = (\"AccessUntil\" IS NOT NULL)\nAND (\"Status\"='Paid') = (\"PaidAt\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.SubscriptionReceipt", b =>
+                {
+                    b.Property<long>("TransactionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("character varying(19)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("TransferredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TransactionId");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("\"Outcome\" = 'Applied'");
+
+                    b.HasIndex("ReceivedAt");
+
+                    b.HasIndex("TenantId", "Code");
+
+                    b.ToTable("SubscriptionReceipts", t =>
+                        {
+                            t.HasCheckConstraint("valid_subscription_receipt", "\"TransactionId\" > 0 AND \"Amount\" > 0 AND \"Outcome\" IN ('Applied','AmountMismatch','Expired','Cancelled','Changed','Duplicate','Review','InvalidTime')\nAND ((\"ReviewedBy\" IS NULL AND \"ReviewedAt\" IS NULL AND \"Note\" IS NULL) OR\n     (\"ReviewedBy\" IS NOT NULL AND \"ReviewedAt\" IS NOT NULL AND \"Note\" IS NOT NULL\n      AND length(btrim(\"Note\")) >= 5 AND \"Outcome\" <> 'Applied'))");
                         });
                 });
 
@@ -806,6 +953,31 @@ namespace VendorCheck.Api.Migrations
                         .WithMany()
                         .HasForeignKey("TenantId", "VendorId", "ContractId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.SubscriptionOrder", b =>
+                {
+                    b.HasOne("VendorCheck.Api.Data.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VendorCheck.Api.Data.PlanPrice", null)
+                        .WithMany()
+                        .HasForeignKey("Plan", "Months")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.SubscriptionReceipt", b =>
+                {
+                    b.HasOne("VendorCheck.Api.Data.SubscriptionOrder", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "Code")
+                        .HasPrincipalKey("TenantId", "Code")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("VendorCheck.Api.Data.Vendor", b =>

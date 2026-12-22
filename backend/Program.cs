@@ -46,6 +46,7 @@ builder.Services.AddScoped<ReconciliationService>();
 builder.Services.AddScoped<PayableReminders>();
 if (!cloud && LocalDatabase.Name == "vendorcheck") builder.Services.AddHostedService<LocalReminderSchedule>();
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddSingleton<SePaySettings>();
 var dp = builder.Services.AddDataProtection()
     .SetApplicationName(cloud ? "VendorCheck.Cloud.v1" : "VendorCheck.Secure.v1." + LocalDatabase.Name);
 if (cloud)
@@ -75,7 +76,15 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     {
         if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() != null) return;
         var auth = context.HttpContext.RequestServices.GetRequiredService<AuthService>();
-        if (!await auth.IsMember(AuthController.Current(context.Principal!))) context.RejectPrincipal();
+        var original = AuthController.Current(context.Principal!);
+        var renewal = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<AllowRenewalAttribute>() != null;
+        var current = await auth.ValidateSession(original, renewal);
+        if (current == null) context.RejectPrincipal();
+        else if (current.TenantRevision != original.TenantRevision)
+        {
+            context.ReplacePrincipal(AuthController.Principal(current));
+            context.ShouldRenew = true;
+        }
     };
 });
 builder.Services.AddAuthorization(options =>
@@ -133,13 +142,21 @@ app.Use(async (context, next) =>
     context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
     var request = context.Request;
     var readOnly = HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method);
+    // SePay authenticates its raw JSON separately. No other POST loses the origin guard.
+    var webhook = HttpMethods.IsPost(request.Method) &&
+        context.GetEndpoint()?.Metadata.GetMetadata<SePayEndpointAttribute>() != null;
 
+    if (webhook && request.Headers.ContainsKey("Content-Encoding"))
+    {
+        context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
+        return;
+    }
     if (cloud)
     {
         var isHealthProbe = readOnly && request.Path == "/api/health";
         if ((!isHealthProbe && !request.IsHttps) ||
             (allowedHosts.Length > 0 && !allowedHosts.Contains(request.Host.Host, StringComparer.OrdinalIgnoreCase)) ||
-            (!readOnly &&
+            (!readOnly && !webhook &&
              (request.Headers["X-VendorCheck"] != "1" ||
               (request.Headers.TryGetValue("Origin", out var origin) &&
                !string.Equals(origin.ToString(), $"https://{request.Host}", StringComparison.OrdinalIgnoreCase)))))
@@ -156,7 +173,7 @@ app.Use(async (context, next) =>
         var apiPort = main ? 5189 : 5191;
         if (!request.IsHttps || request.Host.Host != "127.0.0.1" ||
             (request.Host.Port != frontend && request.Host.Port != apiPort) ||
-            (!readOnly &&
+            (!readOnly && !webhook &&
              (request.Headers["X-VendorCheck"] != "1" ||
               (request.Headers.TryGetValue("Origin", out var origin) && origin != $"https://{request.Host}"))))
         {

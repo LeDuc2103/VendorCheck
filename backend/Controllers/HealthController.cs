@@ -20,14 +20,16 @@ public sealed class HealthController : ControllerBase
         {
             // Resolve each table under the application role without returning business data.
             await db.Database.ExecuteSqlRawAsync("""
-                SELECT "Users"."WorkRole", "Users"."PayableReminders", "Users"."ReminderAttemptDay",
+                SELECT "PlanPrices"."Amount", "SubscriptionOrders"."Status", "SubscriptionReceipts"."Outcome",
+                    "Users"."WorkRole", "Users"."PayableReminders", "Users"."ReminderAttemptDay",
                     "Users"."ReminderStatus", "Users"."ReminderSentAt", "ApprovalEvents"."State",
                     "Users"."Phone", "Users"."VerifiedRevision", "ReconciliationRuns"."ContractId",
                     "VendorContracts"."StartMonth", "ReconciliationRows"."NightRate", "VendorPayables"."DueDate", "VendorPayments"."Kind",
                     "VendorPaymentReversals"."Status", "DataProtectionKeys"."KeyId", "OtpChallenges"."ExpiresAt"
                 FROM "ApprovalEvents", "AdminEvents", "Users", "Tenants", "Vendors", "VendorContracts",
                     "ReconciliationRuns", "ReconciliationRows", "VendorPayables", "VendorPayments",
-                    "VendorPaymentReversals", "DataProtectionKeys", "OtpChallenges" LIMIT 0
+                    "VendorPaymentReversals", "DataProtectionKeys", "OtpChallenges", "PlanPrices",
+                    "SubscriptionOrders", "SubscriptionReceipts" LIMIT 0
                 """, token);
             return Ok(new { status = "ok", database = LocalDatabase.IsCloud ? "cloud" : "vendorcheck" });
         }

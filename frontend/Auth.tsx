@@ -6,7 +6,7 @@ import type {OtpMethod,OtpSent} from './api.ts'
 import type {WorkRole} from './approval.ts'
 import './auth.css'
 
-export type Account = {workRole:WorkRole,userId:string, company:string, email:string, role:"Admin"|"Owner", accessUntil:string|null,plan:string,daysLeft:number|null}
+export type Account = {renewalOnly?:boolean,workRole:WorkRole,userId:string, company:string, email:string, role:"Admin"|"Owner", accessUntil:string|null,plan:string,daysLeft:number|null}
 type Options={methods:OtpMethod[],admin:boolean}
 const api='/api/v1/auth/'
 const unavailable='Không kết nối được dịch vụ đăng nhập. Vui lòng kiểm tra kết nối và thử lại.'
@@ -23,6 +23,7 @@ export function AuthGate({children}:{children:(account:Account, logout:()=>void)
   const [offline,setOffline]=useState(false)
   const [message,setMessage]=useState('')
   const [retry,setRetry]=useState(0)
+  const [payment,setPayment]=useState('')
 
   useEffect(()=>{
     const controller=new AbortController()
@@ -37,7 +38,12 @@ export function AuthGate({children}:{children:(account:Account, logout:()=>void)
         const current:Account|null=response.ok?await response.json():null
         if(controller.signal.aborted) return
         if(account && !current) setMessage('Phiên đã hết hạn hoặc quyền truy cập đã thay đổi. Vui lòng đăng nhập lại.')
-        if(account?.userId!==current?.userId || account===undefined || account?.daysLeft!==current?.daysLeft || account?.workRole!==current?.workRole){
+        if(!current||account?.userId!==current.userId)setPayment('')
+        else if(account?.renewalOnly&&!current.renewalOnly&&current.accessUntil)
+          setPayment('Đã gia hạn thành công. Gói '+current.plan+' dùng đến hết ngày '+current.accessUntil.split('-').reverse().join('/')+'.')
+        if(account?.userId!==current?.userId || account===undefined || account?.daysLeft!==current?.daysLeft ||
+          account?.plan!==current?.plan || account?.accessUntil!==current?.accessUntil ||
+          account?.renewalOnly!==current?.renewalOnly || account?.workRole!==current?.workRole){
           setAccount(current)
         }
         setOffline(false)
@@ -60,6 +66,7 @@ export function AuthGate({children}:{children:(account:Account, logout:()=>void)
 
   function change(next:Account|null){
     setAccount(next)
+    setPayment('')
     setMessage('')
     const channel=new BroadcastChannel('vendorcheck-session')
     channel.postMessage('changed')
@@ -81,6 +88,7 @@ export function AuthGate({children}:{children:(account:Account, logout:()=>void)
       account===null?<AuthForm onSignedIn={change} notice={message}/>:null}
     {account&&<div key={account.userId+account.workRole} hidden={offline}>
       {message&&<aside role="alert">{message}</aside>}
+      {payment&&<div role="status" className="renewed-message">{payment}<button onClick={()=>setPayment('')}>Đóng</button></div>}
       {children(account,logout)}
     </div>}
   </>
@@ -133,7 +141,7 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
       setError(({
         400:'Vui lòng kiểm tra lại thông tin đã nhập.',
         401:sent?'Mã sai, đã dùng hoặc hết hạn. Hãy kiểm tra lại hoặc yêu cầu gửi mã mới.':'Email hoặc mật khẩu chưa đúng.',
-        403:'Tài khoản đã bị khóa hoặc doanh nghiệp đã hết hạn.',
+        403:'Tài khoản đã bị khóa hoặc doanh nghiệp đã hết hạn. Chỉ Chủ doanh nghiệp có thể đăng nhập để gia hạn.',
         409:'Tài khoản vừa thay đổi. Vui lòng đăng nhập lại.',
         429:wait>0?'Đã đạt giới hạn gửi mã. Vui lòng đợi để gửi lại.':'Bạn đã thử quá nhiều lần. Vui lòng đợi một phút.',
         502:'Chưa gửi được mã. Hãy thử lại sau hoặc yêu cầu hỗ trợ bên dưới.',

@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace VendorCheck.Api.Data;
 
-public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> options) : DbContext(options)
+public sealed partial class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> options) : DbContext(options)
 {
     public DbSet<ApprovalEvent> ApprovalEvents => Set<ApprovalEvent>();
     public DbSet<VendorPayable> VendorPayables => Set<VendorPayable>();
@@ -20,6 +20,7 @@ public sealed class VendorCheckDbContext(DbContextOptions<VendorCheckDbContext> 
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        ConfigureSubscriptions(model);
         var tenant = model.Entity<Tenant>();
         tenant.HasKey(t => t.TenantId);
         tenant.Property(t => t.TenantId).ValueGeneratedNever();

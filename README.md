@@ -45,7 +45,13 @@ Bốn vai trò khách có thể xem lịch sử và chi phí trong doanh nghiệ
 
 Khách cần cấp tài khoản có thể chọn **Liên hệ quản trị viên** trên màn hình đăng nhập để soạn thư trong Gmail. Chọn địa chỉ email ngay bên dưới để dùng ứng dụng thư mặc định. Hai liên kết chỉ điền sẵn người nhận và tiêu đề. Khách tự viết nội dung và bấm gửi. Không gửi mật khẩu, mã OTP hoặc bảng công qua email hỗ trợ.
 
-Khách không tự đăng ký. Khóa một tài khoản, thay số nhận OTP hoặc đổi quyền sẽ làm mất hiệu lực phiên liên quan. Khóa doanh nghiệp hoặc hết hạn sẽ chặn toàn bộ tài khoản khách thuộc doanh nghiệp đó.
+Khách không tự đăng ký. Khóa một tài khoản, thay số nhận OTP hoặc đổi quyền sẽ làm mất hiệu lực phiên liên quan. Khóa doanh nghiệp chặn toàn bộ tài khoản khách. Khi chỉ hết hạn, Chủ doanh nghiệp qua OTP được vào riêng trang gia hạn.
+
+### Mua và gia hạn gói
+
+- **Admin** mở **Gói dịch vụ** → **Đặt giá** hoặc **Sửa** ở từng kỳ 1, 3, 6, 12 tháng của Basic và Pro. Nhập tổng giá VND của kỳ. Trial miễn phí. Các kỳ chưa đặt giá đều đóng. Xem [thiết lập SePay](docs/vercel.md#thanh-toán-gói-qua-sepay) trước khi mở bán.
+- **Chủ doanh nghiệp** vào **Gói dịch vụ**, chọn kỳ, kiểm tra giá và hạn dự kiến, xác nhận tạo đơn rồi quét VietQR. Giữ nguyên số tiền và nội dung. Máy chủ xác nhận tiền vào qua webhook. Theo dõi kết quả trong **Lịch sử đơn hàng**.
+- Khi mua từ Trial, gói mới có hiệu lực ngay và giữ ngày còn lại. Gói trả phí đang còn hạn chỉ tự gia hạn cùng gói. Muốn đổi gói khi còn hạn, dùng **Liên hệ quản trị viên**. Khi hết hạn, có thể chọn lại Basic hoặc Pro. Xem [cách tính hạn và xử lý khoản cần đối chiếu](docs/van-hanh.md#mua-gói-và-đối-chiếu-sepay).
 
 ### Tổng quan công việc
 

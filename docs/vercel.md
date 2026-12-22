@@ -8,7 +8,7 @@ VendorCheck hỗ trợ hai chế độ độc lập trong cùng một mã nguồ
 
 - Push lên nhánh phụ (ví dụ `feat/...`) hoặc tạo Pull Request → Vercel tự build một **Preview URL** riêng để anh kiểm tra trước khi gộp.
 - Push hoặc merge vào `main` → Vercel tự build và cập nhật **Production URL**.
-- Sau khi kiểm tra phục hồi, chạy `powershell.exe -NoProfile -File backend/cloud-init.ps1 -Migrate` từ máy local trước khi phát hành API dùng lược đồ mới. Bản nhắc hạn yêu cầu `20261218060943_PayableReminders` trên Neon trước khi push lên main vì truy vấn đăng nhập đọc cả các cột mới của `Users`.
+- Sau khi kiểm tra phục hồi, chạy `powershell.exe -NoProfile -File backend/cloud-init.ps1 -Migrate` từ máy local trước khi phát hành API dùng lược đồ mới. Bản quản lý gói cần `20261222083725_SubscriptionBilling` trên Neon trước khi push main. Migration tạo 8 kỳ giá trống và hai bảng đơn hàng, biên nhận.
 
 ## Biến môi trường trên Vercel
 
@@ -32,7 +32,7 @@ Cài biến OTP trên Vercel Dashboard (**Project → Settings → Environment V
 - Cấu hình Gmail như trên. Tạo `CRON_SECRET` bằng bộ sinh số ngẫu nhiên an toàn, ví dụ 32 byte mã hóa hex, lưu dưới dạng biến nhạy cảm chỉ ở Production. Không dùng lại khóa OTP hoặc `AUTH_SECRET`. Không đặt khóa vào URL, frontend hoặc Git. Triển khai lại sau khi cấu hình.
 - `vercel.json` đặt [Vercel Cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs) gọi `GET /api/cron/payable-reminders` với lịch `0 1 * * *` (01 giờ UTC, 08 giờ Việt Nam). [Gói Hobby](https://vercel.com/docs/cron-jobs/usage-and-pricing) có thể chạy bất kỳ lúc nào trong giờ này. Kiểm tra mục Cron Jobs của dự án sau khi triển khai.
 - Máy chủ cần header `Authorization: Bearer <CRON_SECRET>` do Vercel gửi. Thiếu khóa hoặc chỉ có cookie đăng nhập sẽ trả 401. Không dùng yêu cầu có khóa để kiểm thử Production vì có thể gửi email thật. Mã 503 báo chưa có kênh Gmail, mã 502 báo có lần gửi thất bại. Phản hồi khi chạy chỉ có số lượt gửi thành công và thất bại.
-- Kiểm tra `/api/health/database` để xác nhận ứng dụng đọc được các cột mới. Sau migration, dự kiến 14 bảng gồm lịch sử EF, 13 bảng FORCE RLS, 19 chính sách, 7 trigger và 11 migration. Xem [hướng dẫn sử dụng](van-hanh.md#nhắc-hạn-qua-email) để kiểm tra trạng thái gửi theo tài khoản.
+- Kiểm tra `/api/health/database` để xác nhận ứng dụng đọc được các cột mới. Sau migration, dự kiến 17 bảng gồm lịch sử EF, 16 bảng FORCE RLS, 27 chính sách, 7 trigger và 12 migration. Xem [hướng dẫn sử dụng](van-hanh.md#nhắc-hạn-qua-email) để kiểm tra trạng thái gửi theo tài khoản.
 
 ## Tài khoản quản trị đầu tiên trên Cloud
 
@@ -44,12 +44,33 @@ powershell.exe -NoProfile -File backend/cloud-init.ps1 -ShowAdmin
 
 Sau khi cấu hình biến OTP email trên Vercel, mở trang Vercel bằng `admin@vendorcheck.local` cùng mật khẩu tạm để đổi mật khẩu mới (15–128 ký tự) và xác minh OTP.
 
+## Thanh toán gói qua SePay
+
+Mặc định tắt. Dùng tài khoản nhận tiền VND thông thường đã kết nối SePay. Chỉ cấu hình trên máy chủ đúng môi trường. Tách biệt dữ liệu, tài khoản và khóa giữa thử nghiệm và production. Giữ giá trống đến khi xác minh xong.
+
+1. Trong SePay, bật [nhận diện mã thanh toán](https://developer.sepay.vn/vi/sepay-webhooks/cau-hinh-ma-thanh-toan), đặt tiền tố `VCK`, hậu tố **Số và chữ** với độ dài tối thiểu và tối đa đều bằng 16.
+2. [Tạo webhook](https://developer.sepay.vn/vi/sepay-webhooks/tao-webhook) cho tiền vào tài khoản nhận, POST JSON tới `https://vendorcheck-theta.vercel.app/api/webhooks/sepay`. Bật gửi lại khi lỗi. Chọn [xác thực HMAC-SHA256](https://developer.sepay.vn/vi/sepay-webhooks/xac-thuc). Không đặt khóa trong URL.
+3. Trong Vercel → Settings → Environment Variables ở **Production**, điền các biến sau. Không dùng tiền tố VITE cho bí mật.
+
+| Biến | Giá trị |
+|---|---|
+| `VC_SEPAY_BANK` | Tên gateway đúng theo payload SePay |
+| `VC_SEPAY_BIN` | BIN NAPAS 6 chữ số của ngân hàng nhận |
+| `VC_SEPAY_ACCOUNT` | Số tài khoản nhận, giữ số 0 đầu, 4–19 ký tự chữ hoặc số, không dùng tài khoản ảo |
+| `VC_SEPAY_HOLDER` | Tên chủ tài khoản để khách so khớp |
+| `VC_SEPAY_HMAC_SECRET` | Khóa giống webhook SePay, 32–512 ký tự, lưu dạng bí mật |
+| `VC_SEPAY_ENABLED` | Chỉ đặt `1` khi đã kiểm tra đầy đủ các giá trị trên |
+
+4. Triển khai lại và kiểm tra **Gói dịch vụ** → **Hướng dẫn cấu hình SePay**. Kiểm tra này chỉ xác nhận biến máy chủ. Thử sự kiện có chữ ký từ SePay và kiểm tra phản hồi HTTP 201. Sự kiện mẫu có id 0 không cộng hạn. Thử đầy đủ luồng quét mã, tên người nhận và cộng hạn trên môi trường riêng trước khi mở bán. Admin đặt giá riêng cho từng kỳ.
+5. QR được tạo trong trình duyệt. Máy chủ kiểm tra chữ ký trên timestamp và thân JSON nguyên bản, giới hạn lệch 5 phút. Đơn giữ giá 30 phút, một mã giao dịch chỉ ghi nhận một lần. Tiền đến sai thời điểm hoặc sai số tiền cần [đối chiếu](van-hanh.md#mua-gói-và-đối-chiếu-sepay). Khi ngừng nhận tiền, ngừng bán từng kỳ trước, đợi các đơn chờ kết thúc và đối chiếu sao kê rồi mới thay tài khoản hoặc tắt webhook. Thiếu cấu hình sẽ trả 503.
+
 ## Khôi phục Neon, xoay khóa `AUTH_SECRET` và khôi phục Admin
 
 - **Kiểm thử sao lưu và phục hồi cô lập trên Neon** bằng lệnh dưới đây. Công cụ giữ bản sao trong bộ nhớ, lọc phần `public` và `cloud_admin` do Neon quản lý, đối chiếu bản phục hồi với nguồn rồi xóa database tạm. Xem [các mốc kiểm tra sau nâng cấp](#lịch-nhắc-hạn-công-nợ). Công cụ cũng đối chiếu số yêu cầu đảo và kiểm tra quyền hạn chế của `vendorcheck_app` khi có `VC_APP_DATABASE_URL`.
   ```powershell
   powershell.exe -NoProfile -File backend/cloud-init.ps1 -VerifyRestore
   ```
+- Thêm `-SaveBackup` vào lệnh kiểm thử để lưu bản SQL gốc đã mã hóa bằng Windows DPAPI sau khi phục hồi thử thành công. Cần thư mục riêng `%LOCALAPPDATA%\VendorCheck\backups` của tài khoản vận hành. Tệp `vc-neon-*.sql.dpapi` được kiểm tra giải mã và so khớp hàm băm, quản lý riêng với bản sao local. Để khôi phục, dùng đúng tài khoản Windows trên máy đã sao lưu, giải mã bằng ProtectedData.Unprotect với CurrentUser trong bộ nhớ, lọc các lệnh do Neon quản lý như trong `backend/cloud-init.ps1` và phục hồi vào database cô lập. Kiểm tra dữ liệu và quyền trước khi chuyển dịch vụ.
 - **Xoay khóa hoặc dựng lại dự án Vercel với `AUTH_SECRET` mới**: bảng `DataProtectionKeys` trên Neon chỉ mã hóa khóa cookie phiên đăng nhập. Khi dựng lại môi trường với `AUTH_SECRET` mới, `CloudKeyRepository` tự bỏ qua khóa cũ không giải mã được, ghi cảnh báo và tạo vòng khóa mới thay vì làm lỗi đăng nhập; các phiên trình duyệt cũ sẽ được yêu cầu đăng nhập lại. Dữ liệu nghiệp vụ không bị ảnh hưởng.
 - **Khôi phục tài khoản Admin khi quên mật khẩu sau lần đổi đầu tiên hoặc bị khóa** (chỉ chạy cục bộ bằng quyền chủ migration, không mở API web, yêu cầu gõ xác nhận `RESET-ADMIN`):
   ```powershell

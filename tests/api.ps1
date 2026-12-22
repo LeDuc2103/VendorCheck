@@ -12,6 +12,12 @@ $pass = Join-Path $base "$name.pgpass"
 if (Test-Path -LiteralPath $pass) { throw 'Existing fixture' }
 $env:VC_TEST_DATABASE = $name
 $env:CRON_SECRET = [guid]::NewGuid().ToString('N')
+$env:VC_SEPAY_HMAC_SECRET = [guid]::NewGuid().ToString('N')
+$env:VC_SEPAY_ENABLED = '1'
+$env:VC_SEPAY_ACCOUNT = '0000000000'
+$env:VC_SEPAY_BANK = 'DemoBank'
+$env:VC_SEPAY_BIN = '000000'
+$env:VC_SEPAY_HOLDER = 'TEST ONLY'
 $env:PGPASSFILE = $files.VC_ADMIN_PASSWORD_FILE
 $pg = @('-w','-h','127.0.0.1','-p','55432','-U','vc_admin')
 $server = $null

@@ -54,6 +54,16 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
       502:'Chưa gửi được OTP. Kiểm tra dịch vụ gửi rồi thử lại.',
       503:'Chưa cấu hình kênh gửi OTP. Hãy chạy otp.bat trên máy chủ.',
       409:'Email hoặc mã đã tồn tại, hoặc dữ liệu vừa thay đổi. Hãy tải lại để kiểm tra.'}
+    if(path.startsWith('subscriptions')||path.startsWith('admin/subscriptions')){
+      if(result.status===503)throw Error('Chưa mở thanh toán SePay. Vui lòng liên hệ quản trị viên.')
+      if(result.status===409){
+        const conflict=await result.json().catch(()=>null)
+        if(conflict?.code==='order_review')throw Error('Vui lòng liên hệ quản trị viên để đối chiếu đơn trước.')
+        if(conflict?.code==='order_pending')throw Error('Doanh nghiệp đang có đơn chờ thanh toán. Hãy kiểm tra đơn hiện tại.')
+        if(conflict?.code==='plan_change')throw Error('Liên hệ quản trị viên để đổi gói khi còn hạn.')
+        throw Error('Giá hoặc trạng thái vừa thay đổi. Tải lại để kiểm tra trước khi tiếp tục.')
+      }
+    }
     const approval=path.endsWith('/approval')
     if(path==='payables/reminders'&&result.status===503)
       throw Error('Chưa thể cập nhật nhắc hạn. Hãy tải lại và kiểm tra cấu hình email hoặc lịch gửi.')

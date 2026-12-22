@@ -24,13 +24,34 @@ Xem [quy trình từng vai trò và cấu hình .env](../README.md). Các lệnh
 | Basic | 5 | 10 |
 | Pro | Không giới hạn | Không giới hạn |
 
-Chọn gói khi tạo doanh nghiệp hoặc vào **Gói dịch vụ** để đổi. Doanh nghiệp trước nâng cấp bắt đầu ở Trial, giữ nguyên dữ liệu và hạn hiện có. Hạ gói giữ những mục đang hoạt động. Hệ thống chặn thêm hoặc kích hoạt lại từng loại khi đạt giới hạn. Đổi gói và gia hạn độc lập. Chưa có thu phí tự động.
+Chọn gói khi tạo doanh nghiệp hoặc vào **Gói dịch vụ** để đổi. Doanh nghiệp trước nâng cấp bắt đầu ở Trial, giữ nguyên dữ liệu và hạn hiện có. Hạ gói giữ những mục đang hoạt động. Hệ thống chặn thêm hoặc kích hoạt lại từng loại khi đạt giới hạn. Admin có thể đổi gói và cập nhật hạn riêng. Khách tự thanh toán từng đơn QR khi dịch vụ đã mở bán. Không trích tiền định kỳ.
 
 - Từ 7 ngày trước hạn, trang quản trị và màn hình khách hiển thị cảnh báo. Trong 3 ngày cuối, màu cảnh báo thay đổi. Ngày cuối cùng dùng được đến hết ngày theo giờ Việt Nam. Đây là thông báo trong ứng dụng, chưa gửi email hay SMS.
-- Hết hạn sẽ chặn khách và bắt đầu thời gian giữ dữ liệu. **Lưu trữ** hiển thị doanh nghiệp đã hết hạn, ngày đủ điều kiện xóa và nút duyệt khi đủ ít nhất 90 ngày trọn vẹn. Lùi ngày hết hạn về quá khứ cũng phải chờ đủ 90 ngày kể từ ngày thay đổi. Khóa thủ công không bắt đầu đếm. Gia hạn về tương lai hủy điều kiện xóa.
-- Xóa luôn cần thao tác quản trị. Nhập đúng tên doanh nghiệp, chọn kênh gửi mã duyệt xóa, nhập mã 6 số mới và xác nhận lần cuối. Hệ thống kiểm tra lại doanh nghiệp, thời hạn, phiên bản quyền và mã xác thực rồi xóa trong một giao dịch. Tên doanh nghiệp, tài khoản, nhà thầu, các lần đối soát, nhật ký phê duyệt, chứng từ và dòng nguồn bị xóa vĩnh viễn khỏi database hoạt động. Nhật ký giữ mã định danh, thời điểm và tên thao tác, bỏ nội dung lý do cũ. Không ghi thông tin nhân sự vào lý do hỗ trợ.
+- Hết hạn sẽ khóa nghiệp vụ và bắt đầu thời gian giữ dữ liệu. Chủ doanh nghiệp có thể qua OTP để vào trang gia hạn. **Lưu trữ** hiển thị doanh nghiệp đã hết hạn, ngày đủ điều kiện xóa và nút duyệt khi đủ ít nhất 90 ngày trọn vẹn. Lùi ngày hết hạn về quá khứ cũng phải chờ đủ 90 ngày kể từ ngày thay đổi. Khóa thủ công không bắt đầu đếm. Gia hạn về tương lai hủy điều kiện xóa.
+- Xóa luôn cần thao tác quản trị. Nhập đúng tên doanh nghiệp, chọn kênh gửi mã duyệt xóa, nhập mã 6 số mới và xác nhận lần cuối. Hệ thống kiểm tra lại doanh nghiệp, thời hạn, phiên bản quyền và mã xác thực rồi xóa trong một giao dịch. Tên doanh nghiệp, tài khoản, nhà thầu, các lần đối soát, nhật ký phê duyệt, chứng từ, đơn mua gói, biên nhận SePay và dòng nguồn bị xóa vĩnh viễn khỏi database hoạt động. Nhật ký giữ mã định danh, thời điểm và tên thao tác, bỏ nội dung lý do cũ. Không ghi thông tin nhân sự vào lý do hỗ trợ.
 - Bản sao cũ có thể chứa dữ liệu đã xóa đến lần dọn sau khi sao lưu thành công. Tối đa 14 bản tự động và 5 bản thủ công, dọn bản từ 30 ngày. Nếu ngừng chạy hoặc gặp lỗi, bản cũ còn lại. Trước khi đưa bản phục hồi vào sử dụng phải áp dụng lại các quyết định xóa phát sinh sau mốc sao lưu. Tệp đã tải về bên ngoài ứng dụng do khách quản lý.
 - Chốt chính sách với khách trước khi nhận dữ liệu thật. Mốc 90 ngày là lựa chọn vận hành của VendorCheck.
+
+## Mua gói và đối chiếu SePay
+
+### Đặt giá và quản lý hạn
+
+Admin vào **Gói dịch vụ** → **Hướng dẫn cấu hình SePay** để xem các điều kiện còn thiếu. Mỗi dòng giá thuộc một cặp gói và số tháng. Nhấn **Đặt giá**, nhập số nguyên dương theo VND cho cả kỳ, nhấn **Lưu giá** và xác nhận. Chọn **Sửa** để thay giá hoặc **Ngừng bán**. Đơn đã lập giữ giá cũ cho tới khi hết hiệu lực. Tải lại bảng giá nếu người khác vừa sửa cùng kỳ.
+
+**Gói của từng doanh nghiệp** cho phép cập nhật hạn hoặc đổi gói thủ công. Kiểm tra khoản chênh lệch, lịch sử chuyển khoản và ngày dự kiến với khách trước khi xác nhận. Thao tác này kết thúc phiên cũ và hủy đơn đang chờ. Khóa thủ công vẫn có hiệu lực cho tới khi Admin mở khóa.
+
+### Thanh toán
+
+1. Dùng tài khoản Chủ doanh nghiệp do Admin cấp và xác minh OTP. Mở **Gói dịch vụ** hoặc vào thẳng **Gia hạn dịch vụ** khi hết hạn. Chọn kỳ 1, 3, 6 hoặc 12 tháng. Xem tổng tiền và ngày kết thúc trước khi xác nhận.
+2. Mỗi doanh nghiệp có tối đa một đơn chờ. Trong 30 phút, quét VietQR hoặc sao chép số tài khoản và mã đơn. Kiểm tra tên người nhận, số tiền và mã đơn trong ứng dụng ngân hàng. Chỉ hủy khi chưa chuyển tiền.
+3. Máy chủ kiểm tra webhook đã ký và ghi nhận giao dịch một lần. Khi còn đơn chờ, trang đang hiển thị kiểm tra trạng thái mỗi 4 giây và khi trở lại từ ứng dụng ngân hàng. Có thể bấm **Kiểm tra giao dịch**. Nếu đã chuyển mà chưa có kết quả, giữ chứng từ, gửi mã đơn cho quản trị viên và không chuyển lại.
+4. Đơn từ Trial kích hoạt ngay gói trả phí. Thời gian mua thêm tính từ ngày tiếp theo sau ngày cuối đang có, kể cả Trial. Nếu đã hết hạn thì tính từ ngày kích hoạt theo giờ Việt Nam. Hệ thống cộng số tháng lịch vào ngày bắt đầu rồi trừ một ngày. Ví dụ đang dùng đến 31/01, mua 3 tháng dùng đến hết 30/04. Tài khoản khác trong doanh nghiệp đăng nhập lại để nhận quyền mới.
+
+### Đơn cần kiểm tra
+
+Trong **Gói dịch vụ** → **Đơn hàng và giao dịch SePay**, đối chiếu mã đơn, số tiền, thời gian và mã giao dịch với sao kê. Khi nhận sai số tiền hoặc sai thời điểm trên đơn đang chờ, hệ thống tạm ngưng lập đơn mới cho đến khi hoàn tất đối chiếu. Khoản vào đơn đã hủy, hết hạn hoặc đã trả cũng cần kiểm tra riêng. Giao dịch không có mã khớp hoặc sai tài khoản không được gán cho khách. Tra cứu trực tiếp ở SePay nếu không thấy giao dịch.
+
+Chỉ **Đánh dấu đã đối chiếu** sau khi xử lý với khách. Nhập kết quả 5–300 ký tự, tránh dữ liệu cá nhân và bí mật. Thao tác ghi nhật ký và đóng đơn đang đối chiếu khi đã xử lý hết các khoản liên quan. Hoàn tiền thực hiện qua ngân hàng. Nếu cần cấp hạn thủ công, kiểm tra hạn hiện tại trước khi cập nhật. Trước khi xóa doanh nghiệp hết hạn, đối chiếu hết giao dịch và xử lý nhu cầu lưu chứng từ.
 
 ## Nghiệm thu tổng quan và giao diện
 
@@ -57,7 +78,7 @@ Chọn gói khi tạo doanh nghiệp hoặc vào **Gói dịch vụ** để đ�
 
 **Khóa và gia hạn**
 
-- Khóa tài khoản chỉ chặn người đó. Khóa doanh nghiệp hoặc để hết hạn chặn tất cả tài khoản khách thuộc doanh nghiệp. Mở khóa thủ công và gia hạn là hai thao tác độc lập. Nếu đã bị khóa thủ công và đã hết hạn, cần làm cả hai.
+- Khóa tài khoản chỉ chặn người đó. Khóa doanh nghiệp chặn cả trang gia hạn. Nếu chỉ hết hạn, Chủ doanh nghiệp vẫn đăng nhập được để mua gói. Mở khóa thủ công và gia hạn là hai thao tác độc lập. Nếu đã bị khóa thủ công và đã hết hạn, cần làm cả hai.
 - Mỗi lần đổi hạn, khóa, mở khóa hoặc cấp lại mật khẩu làm mất hiệu lực các phiên liên quan. Máy chủ kiểm tra ở mỗi yêu cầu. Trang đang mở kiểm tra khi lấy lại tiêu điểm và định kỳ mỗi 10 giây. Tệp hay bản sao khách đã lưu ra ngoài nằm ngoài khả năng thu hồi của hệ thống.
 - Khi gia hạn, khách đăng nhập lại để xem các phiên cũ còn lưu. Chỉ dùng dữ liệu giả lập khi chạy local. Không cấp quyền Windows, mật khẩu PostgreSQL hoặc mã nguồn máy chủ cho khách.
 
@@ -130,7 +151,7 @@ Cụm PostgreSQL riêng chỉ lắng nghe trên `127.0.0.1:55432`, database `ven
 ### Máy đã cài
 
 - `start.bat` khởi động lại cụm nếu thư mục dữ liệu đã tồn tại, sau đó chạy API và Vite. Khi đóng ứng dụng, PostgreSQL vẫn chạy. Dùng PowerShell ở gốc dự án để dừng riêng cụm này bằng `powershell.exe -NoProfile -File backend/local-db.ps1 stop` hoặc mở lại bằng `powershell.exe -NoProfile -File backend/local-db.ps1 start`.
-- [Kiểm tra database](https://127.0.0.1:5189/api/health/database) kiểm tra kết nối bằng quyền ứng dụng và truy cập cấu trúc của 13 bảng ứng dụng. Nếu mất kết nối, API này trả 503. [Kiểm tra tiến trình](https://127.0.0.1:5189/api/health) hoạt động độc lập.
+- [Kiểm tra database](https://127.0.0.1:5189/api/health/database) kiểm tra kết nối bằng quyền ứng dụng và truy cập cấu trúc của 16 bảng ứng dụng. Nếu mất kết nối, API này trả 503. [Kiểm tra tiến trình](https://127.0.0.1:5189/api/health) hoạt động độc lập.
 - `powershell.exe -NoProfile -File backend/local-db.ps1 test` chạy `tests/database.sql` bằng tài khoản ứng dụng trong giao dịch rollback. Dữ liệu giả kiểm tra phạm vi tenant, khóa ngoại ghép, mã trùng, độ chính xác giờ và đánh số phiên bản.
 - Khi cần xem cấu trúc trong psql, dùng tài khoản ứng dụng. Lệnh sau chỉ đặt đường dẫn file xác thực trong phiên PowerShell hiện tại.
 

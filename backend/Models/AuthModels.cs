@@ -27,6 +27,7 @@ public sealed class LoginRequest
 public sealed record Account(Guid UserId, Guid TenantId, string Company, string Email, string Role,
     [property: JsonIgnore] int Revision, [property: JsonIgnore] int TenantRevision, DateOnly? AccessUntil, string Plan, string WorkRole)
 {
+    public bool RenewalOnly => AccessUntil < Data.AccessScope.Today;
     public int? DaysLeft => AccessUntil?.DayNumber - Data.AccessScope.Today.DayNumber;
 }
 

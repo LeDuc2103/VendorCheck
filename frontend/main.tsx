@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import React, {useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {LayoutDashboard,FileInput,ChartPie,ListChecks,History,ChartColumn,FileSignature,ClipboardCheck,Wallet,Download,FileSpreadsheet,ArrowRight,FlaskConical,RotateCcw,Search,UploadCloud,TriangleAlert} from 'lucide-react'
+import {Package,LayoutDashboard,FileInput,ChartPie,ListChecks,History,ChartColumn,FileSignature,ClipboardCheck,Wallet,Download,FileSpreadsheet,ArrowRight,FlaskConical,RotateCcw,Search,UploadCloud,TriangleAlert} from 'lucide-react'
 import {summarize,filterRows,compare,entries,extraText,samples,statuses,suggest,type Sheet,type Result} from './check.ts'
 import './style.css'
 import {Contracts,PriceNotice,PriceReview} from './Contracts.tsx'
@@ -20,6 +20,7 @@ import {AuthGate, type Account} from './Auth.tsx'
 
 import {Shell,type Destination} from './Shell.tsx'
 import {Overview} from './Overview.tsx'
+import {Subscription,Renewal} from './Subscription.tsx'
 import './workspace.css'
 
 const labels=['Bảng công nhà máy','Bảng kê nhà thầu']
@@ -38,7 +39,7 @@ function App({account,logout}:{account:Account,logout:()=>void}){
   const [version,setVersion]=useState(0)
   const threshold=useCostThreshold()
   const prepare=account.workRole==='Owner'||account.workRole==='Reconciler'
-  const [section,setSection]=useState<'home'|'work'|'history'|'costs'|'contracts'|'approval'|'payables'>('home')
+  const [section,setSection]=useState<'home'|'subscription'|'work'|'history'|'costs'|'contracts'|'approval'|'payables'>('home')
   const [loaded,setLoaded]=useState(false)
   const [runId,setRunId]=useState('')
   const [approvalId,setApprovalId]=useState('')
@@ -169,7 +170,7 @@ function App({account,logout}:{account:Account,logout:()=>void}){
   const payloadStatus=validation?.payload
   const payloadBlocked=payloadStatus?.level==='blocked'||!!validation?.invalid
   const workNames=['Nhập dữ liệu','Kết quả','Chi tiết']
-  const names={home:'Tổng quan',history:'Lịch sử',approval:'Phê duyệt',payables:'Công nợ',costs:'Chi phí',contracts:'Hợp đồng',work:workNames[view]}
+  const names={home:'Tổng quan',subscription:'Gói dịch vụ',history:'Lịch sử',approval:'Phê duyệt',payables:'Công nợ',costs:'Chi phí',contracts:'Hợp đồng',work:workNames[view]}
   function navigate(key:'home'|'history'|'costs'|'contracts'){
     void task(async()=>{await refresh();setSection(key)})
   }
@@ -187,14 +188,18 @@ function App({account,logout}:{account:Account,logout:()=>void}){
     {name:names.history,icon:History,group:'Tra cứu',quick:!prepare,go:()=>navigate('history')},
     {name:names.costs,icon:ChartColumn,go:()=>navigate('costs')})
   if(account.workRole==='Owner')items.push({name:names.contracts,icon:FileSignature,go:()=>navigate('contracts')})
+  const showPlan=()=>{setError('');setSection('subscription')}
+  if(account.workRole==='Owner')items.push({name:names.subscription,icon:Package,go:showPlan})
   const titles=['Đối soát chi phí lao động','Tổng quan kỳ đối soát','Chi tiết theo nhân viên']
   return <Shell account={account} logout={()=>{if(canDiscard())logout()}} busy={busy} items={items} current={names[section]}>
-      {account.accessUntil&&account.daysLeft!=null&&account.daysLeft<=7&&<p className={account.daysLeft!==null&&account.daysLeft<=7?'expiry'+(account.daysLeft<=3?' urgent':''):''} role="status" style={{marginBottom:16}}>
+      {section!=='subscription'&&account.accessUntil&&account.daysLeft!=null&&account.daysLeft<=7&&<p className={'expiry'+(account.daysLeft<=3?' urgent':'')} role="status" style={{marginBottom:16}}>
         {account.company} · {roleNames[account.workRole]} · Gói {account.plan} · Dùng đến hết ngày {account.accessUntil.split('-').reverse().join('/')} (giờ Việt Nam)
-        {account.daysLeft!==null&&account.daysLeft<=7&&<strong>{account.daysLeft===0?'Hết hạn hôm nay':'Còn '+account.daysLeft+' ngày'} · <AdminContact/> để gia hạn.</strong>}
+        <strong> · {account.daysLeft===0?'Hết hạn hôm nay':'Còn '+account.daysLeft+' ngày'} · {account.workRole==='Owner'
+          ?<button type="button" className="link" disabled={busy} onClick={showPlan}>Mua gói / Gia hạn</button>
+          :'Liên hệ Chủ doanh nghiệp để gia hạn.'}</strong>
       </p>}
       {error&&<aside role="alert" tabIndex={-1} ref={errorBox}>{error}</aside>}
-      {section==='home'?loaded?<Overview catalog={catalog} role={account.workRole} disabled={busy} refresh={()=>void task(refresh)}
+      {section==='subscription'?<Subscription account={account}/>:section==='home'?loaded?<Overview catalog={catalog} role={account.workRole} disabled={busy} refresh={()=>void task(refresh)}
         upload={prepare?input:undefined} approve={showApproval} payable={showPayable} history={()=>navigate('history')}/>:
         <article className="home-empty" role="status">{busy?'Đang tải tổng quan…':<button onClick={()=>void task(refresh)}>Tải lại tổng quan</button>}</article>
       :section==='payables'?<Payables account={account} initialRunId={payableId} disabled={busy}
@@ -329,5 +334,6 @@ function App({account,logout}:{account:Account,logout:()=>void}){
   </Shell>
 }
 createRoot(document.getElementById('root')!).render(
-  <AuthGate>{(account,logout)=>account.role==='Admin'?<Admin logout={logout} account={account}/>:<App account={account} logout={logout}/>}</AuthGate>
+  <AuthGate>{(account,logout)=>account.role==='Admin'?<Admin logout={logout} account={account}/>:
+    account.renewalOnly?<Renewal account={account} logout={logout}/>:<App account={account} logout={logout}/>}</AuthGate>
 )

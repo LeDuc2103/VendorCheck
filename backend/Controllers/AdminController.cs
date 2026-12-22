@@ -26,7 +26,7 @@ public sealed class AdminController(VendorCheckDbContext db, OtpService otp) : C
         [Required, MaxLength(32)] string Phone, string WorkRole = "Owner");
     public record WorkRoleInput([Required] string WorkRole);
     public record PhoneInput([Required, MaxLength(32)] string Phone);
-    public record AccessInput(bool? Blocked, DateOnly? AccessUntil, string? Plan);
+    public record AccessInput(bool? Blocked, DateOnly? AccessUntil, string? Plan, int? Revision);
     public record VendorInput([Required, MaxLength(64)] string Code,
         [Required, MaxLength(200)] string Name);
     public record ReasonInput([Required, MaxLength(300)] string Reason)
@@ -106,6 +106,7 @@ public sealed class AdminController(VendorCheckDbContext db, OtpService otp) : C
         await using var tx = await db.BeginAdmin(Actor);
         var tenant = await LockCustomer(id);
         if (tenant == null) return NotFound();
+        if (input.Revision.HasValue && tenant.Revision != input.Revision) return Conflict();
         if (input.Blocked is bool blocked)
         {
             tenant.IsBlocked = blocked;
@@ -123,6 +124,9 @@ public sealed class AdminController(VendorCheckDbContext db, OtpService otp) : C
             Log(id, id, $"Đặt hạn sử dụng đến {input.AccessUntil:dd/MM/yyyy}");
         }
         tenant.Revision++;
+        await db.SetTenant(id);
+        await db.SubscriptionOrders.Where(o => o.TenantId == id && o.Status == "Pending")
+            .ExecuteUpdateAsync(u => u.SetProperty(o => o.Status, "Cancelled"));
         return await Save(new { id });
     }
 

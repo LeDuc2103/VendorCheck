@@ -1,4 +1,5 @@
 import {actionsFor,latestRuns,settlement,type ReviewInfo} from '../frontend/approval.ts'
+import {vietQR} from '../frontend/subscription.ts'
 import {overview} from '../frontend/overview.ts'
 import type {Run} from '../frontend/api.ts'
 import {costSeries,parseThreshold,type Cost} from '../frontend/costs.ts'
@@ -8,6 +9,15 @@ import {payableReport,versionReport} from '../frontend/excel.ts'
 import ExcelJS from 'exceljs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+
+test('VietQR chuyển khoản động giữ số 0 đầu, tiền, nội dung và CRC16',()=>{
+  const code='VCK0123456789ABCDEF'
+  assert.equal(vietQR('000000','0000000000',390000,code),
+    '00020101021238540010A00000072701240006000000011000000000000208QRIBFTTA530370454063900005802VN62230819VCK0123456789ABCDEF63048E65')
+  assert.throws(()=>vietQR('000000','0000000000',390000,'VCK'))
+  assert.throws(()=>vietQR('000000','0000000000',1.5,code))
+  assert.throws(()=>vietQR('00000','0000000000',390000,code))
+})
 import {summarize,filterRows,samples,entries,compare,suggest,fields} from '../frontend/check.ts'
 import {read,workbook,report} from '../frontend/excel.ts'
 import {checkPeriod,compactRows,encodeUploadBody,extractPeriodsFromText,inspectPayload,CLOUD_SAFE_WIRE_LIMIT,MAX_DECOMPRESSED_LIMIT} from '../frontend/preflight.ts'

@@ -88,9 +88,10 @@ WITH schema_version AS (
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261217044434_VendorPayables') AS payables,
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261217064439_CloudRuntime') AS cloud,
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261217095128_PaymentReversals') AS reversals,
-        EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261218060943_PayableReminders') AS reminders
+        EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261218060943_PayableReminders') AS reminders,
+        EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261222083725_SubscriptionBilling') AS billing
 )
-SELECT count(*) = (CASE WHEN (SELECT reversals FROM schema_version) THEN 13 WHEN (SELECT cloud FROM schema_version) THEN 12 WHEN (SELECT payables FROM schema_version) THEN 10 WHEN (SELECT approvals FROM schema_version) THEN 8 WHEN (SELECT pricing FROM schema_version) THEN 7 ELSE 6 END)
+SELECT count(*) = (CASE WHEN (SELECT billing FROM schema_version) THEN 16 WHEN (SELECT reversals FROM schema_version) THEN 13 WHEN (SELECT cloud FROM schema_version) THEN 12 WHEN (SELECT payables FROM schema_version) THEN 10 WHEN (SELECT approvals FROM schema_version) THEN 8 WHEN (SELECT pricing FROM schema_version) THEN 7 ELSE 6 END)
  AND (NOT (SELECT reminders FROM schema_version) OR (
     EXISTS (SELECT FROM pg_policies WHERE schemaname='public' AND tablename='Users' AND policyname='reminder_scan' AND roles=ARRAY['vendorcheck_owner']::name[])
     AND (SELECT count(*)=4 FROM information_schema.columns
@@ -104,7 +105,7 @@ SELECT count(*) = (CASE WHEN (SELECT reversals FROM schema_version) THEN 13 WHEN
          AND NOT has_function_privilege('public',oid,'EXECUTE'))
  ))
  AND bool_and(rowsecurity) FROM pg_tables WHERE schemaname='public'
- AND tablename IN ('Users','Tenants','Vendors','ReconciliationRuns','ReconciliationRows','AdminEvents','VendorContracts','ApprovalEvents','VendorPayables','VendorPayments','VendorPaymentReversals','DataProtectionKeys','OtpChallenges');
+ AND tablename IN ('Users','Tenants','Vendors','ReconciliationRuns','ReconciliationRows','AdminEvents','VendorContracts','ApprovalEvents','VendorPayables','VendorPayments','VendorPaymentReversals','DataProtectionKeys','OtpChallenges','PlanPrices','SubscriptionOrders','SubscriptionReceipts');
 "@
     $ok = $check | psql @pg -X -Atq -d $db -v ON_ERROR_STOP=1
     if ($LASTEXITCODE -or $ok -ne 't') { throw 'Check application tables, RLS and reminder permissions.' }

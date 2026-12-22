@@ -11,6 +11,7 @@ import {Payables} from './Payables.tsx'
 import {RunList} from './RunList.tsx'
 import type {Account} from './Auth.tsx'
 import {Shell} from './Shell.tsx'
+import {SubscriptionAdmin} from './SubscriptionAdmin.tsx'
 import './admin.css'
 
 type Plan={name:string,users:number|null,vendors:number|null}
@@ -178,11 +179,11 @@ export function Admin({logout,account}:{logout:()=>void,account:Account}){
               <td><em className={status(c)==='Hoạt động'?'ok':'warn'}>{status(c)}</em></td>
               <td><form key={c.accessUntil} onSubmit={e=>{
                 e.preventDefault()
-                mutate(url,{accessUntil:new FormData(e.currentTarget).get('accessUntil')},'Đã cập nhật hạn sử dụng.','Đổi hạn của '+c.name+' và yêu cầu đăng nhập lại?')
+                mutate(url,{revision:c.revision,accessUntil:new FormData(e.currentTarget).get('accessUntil')},'Đã cập nhật hạn sử dụng.','Đổi hạn của '+c.name+' và yêu cầu đăng nhập lại?')
               }}><input name="accessUntil" type="date" aria-label={'Hạn của '+c.name} required defaultValue={c.accessUntil??''}/>
               <button>Lưu hạn</button></form></td>
               <td><div className="buttons"><button onClick={()=>navigate(1,c.tenantId)}>Tài khoản</button>
-                <button className={c.isBlocked?'':'danger'} onClick={()=>mutate(url,{blocked:!c.isBlocked},'Đã cập nhật quyền.',
+                <button className={c.isBlocked?'':'danger'} onClick={()=>mutate(url,{revision:c.revision,blocked:!c.isBlocked},'Đã cập nhật quyền.',
                   (c.isBlocked?'Mở khóa ':'Khóa mọi tài khoản của ')+c.name+'?')}>{c.isBlocked?'Mở khóa':'Khóa'}</button></div></td></tr>
           })}</tbody></table></div>}</article>
         </>}
@@ -260,20 +261,28 @@ export function Admin({logout,account}:{logout:()=>void,account:Account}){
           </article>}
         </div>}
         {tab===5&&<>
-          <div className="plans">{data.plans.map(p=><article key={p.name}>
-            <small>{data.companies.filter(c=>c.plan===p.name).length} DOANH NGHIỆP</small><h2>{p.name}</h2>
-            <p>Tài khoản · {p.users??'Không giới hạn'}</p><p>Nhà thầu · {p.vendors??'Không giới hạn'}</p>
-          </article>)}</div>
+          <SubscriptionAdmin companies={data.companies} plans={data.plans} today={data.today}/>
           <article><h2>Gói của từng doanh nghiệp</h2>
             <p>Chỉ tính mục đang hoạt động. Hạ gói giữ nguyên dữ liệu. Khi đạt giới hạn, cần khóa hoặc ngừng một mục trước khi thêm hay kích hoạt lại.</p>
             {!data.companies.length&&<p className="empty">Chưa có doanh nghiệp.</p>}
             {data.companies.map(c=><div key={c.tenantId} className="record">
-              <div><strong>{c.name} · {c.plan}</strong><p>{c.tenantId.slice(0,8)} · {date(c.accessUntil)}</p></div>
+              <div><strong>{c.name} · {c.plan}</strong><p>{c.tenantId.slice(0,8)} · {date(c.accessUntil)} · {status(c)}
+                {!c.isBlocked&&days(c)>=0&&days(c)<=7?' · Còn '+days(c)+' ngày':''}</p></div>
+              <form key={c.revision} onSubmit={e=>{
+                e.preventDefault()
+                const accessUntil=String(new FormData(e.currentTarget).get('accessUntil'))
+                if(accessUntil===c.accessUntil)return
+                mutate('admin/companies/'+c.tenantId+'/access',{revision:c.revision,accessUntil},'Đã cập nhật hạn sử dụng.',
+                  'Đặt hạn '+c.name+' đến '+date(accessUntil)+'? Các phiên sẽ kết thúc và mã QR đang chờ cần được lập lại.')
+              }}>
+                <label>Hạn sử dụng<input name="accessUntil" type="date" required min="2000-01-01" max="9998-12-31" defaultValue={c.accessUntil??''}/></label>
+                <button>Cập nhật hạn</button>
+              </form>
               <form key={c.plan} onSubmit={e=>{
                 e.preventDefault()
                 const name=String(new FormData(e.currentTarget).get('plan'))
                 if(name===c.plan) return
-                mutate('admin/companies/'+c.tenantId+'/access',{plan:name},'Đã đổi gói. Hạn sử dụng được giữ nguyên.',
+                mutate('admin/companies/'+c.tenantId+'/access',{revision:c.revision,plan:name},'Đã đổi gói. Hạn sử dụng được giữ nguyên.',
                   'Đổi '+c.name+' sang '+name+' và yêu cầu đăng nhập lại?')
               }}><select name="plan" aria-label={'Gói của '+c.name} defaultValue={c.plan}>
                 {data.plans.map(p=><option key={p.name}>{p.name}</option>)}
