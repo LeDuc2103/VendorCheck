@@ -8,6 +8,7 @@ import {Contracts,PriceNotice,PriceReview} from './Contracts.tsx'
 import {effective,monthLabel,templateHeaders} from './pricing.ts'
 import {checkPeriod,compactRows,inspectPayload} from './preflight.ts'
 import {Admin} from './Admin.tsx'
+import {AdminContact} from './AdminContact.tsx'
 import {Approvals} from './Approvals.tsx'
 import {latestRuns,roleNames} from './approval.ts'
 import {CostDashboard,useCostThreshold} from './CostDashboard.tsx'
@@ -190,7 +191,7 @@ function App({account,logout}:{account:Account,logout:()=>void}){
   return <Shell account={account} logout={()=>{if(canDiscard())logout()}} busy={busy} items={items} current={names[section]}>
       {account.accessUntil&&account.daysLeft!=null&&account.daysLeft<=7&&<p className={account.daysLeft!==null&&account.daysLeft<=7?'expiry'+(account.daysLeft<=3?' urgent':''):''} role="status" style={{marginBottom:16}}>
         {account.company} · {roleNames[account.workRole]} · Gói {account.plan} · Dùng đến hết ngày {account.accessUntil.split('-').reverse().join('/')} (giờ Việt Nam)
-        {account.daysLeft!==null&&account.daysLeft<=7&&<strong>{account.daysLeft===0?'Hết hạn hôm nay':'Còn '+account.daysLeft+' ngày'} · Liên hệ quản trị viên để gia hạn.</strong>}
+        {account.daysLeft!==null&&account.daysLeft<=7&&<strong>{account.daysLeft===0?'Hết hạn hôm nay':'Còn '+account.daysLeft+' ngày'} · <AdminContact/> để gia hạn.</strong>}
       </p>}
       {error&&<aside role="alert" tabIndex={-1} ref={errorBox}>{error}</aside>}
       {section==='home'?loaded?<Overview catalog={catalog} role={account.workRole} disabled={busy} refresh={()=>void task(refresh)}
@@ -220,11 +221,12 @@ function App({account,logout}:{account:Account,logout:()=>void}){
         <label>Nhà thầu<select value={vendorId} disabled={busy || demoFiles} onChange={e=>{
             reset(files);setVendorId(e.target.value);setVendor(catalog.vendors.find(v=>v.vendorId===e.target.value)?.name??'')
           }}>
-            <option value="">{demoFiles?'Nhà thầu mẫu':catalog.vendors.length?'Chọn nhà thầu':'Liên hệ quản trị viên để thêm nhà thầu'}</option>
+            <option value="">{demoFiles?'Nhà thầu mẫu':catalog.vendors.length?'Chọn nhà thầu':'Chưa có nhà thầu'}</option>
             {catalog.vendors.map(v=><option key={v.vendorId} value={v.vendorId}>{v.code} · {v.name}</option>)}
           </select></label>
         <label>Kỳ đối soát<input type="month" disabled={busy||demoFiles} value={period} onChange={e=>{reset(files);setPeriod(e.target.value)}}/></label>
       </div>
+      {loaded&&!demoFiles&&!catalog.vendors.length&&<p><AdminContact/> để thêm nhà thầu trước khi đối soát.</p>}
       {locked&&current&&<aside role="alert">
         {current.state==='Confirmed'?'Kỳ đã xác nhận. Cần trả về trước khi lập phiên mới.':'Kỳ đã khóa sau khi duyệt.'}
         <button className="link" disabled={busy} onClick={()=>showApproval(current.runId)}>Xem phê duyệt</button>

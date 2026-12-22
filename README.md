@@ -43,6 +43,8 @@ Bốn vai trò khách có thể xem lịch sử và chi phí trong doanh nghiệ
 2. Khách nhập email và mật khẩu tạm, đặt mật khẩu mới dài 15–128 ký tự rồi chọn kênh OTP đã cấu hình. Nhập mã 6 chữ số trong 5 phút. Mật khẩu mới chỉ được lưu sau khi xác minh thành công.
 3. Admin thêm mã và tên tại **Nhà thầu**. Chủ doanh nghiệp vào **Hợp đồng**, chọn nhà thầu, mã hợp đồng, tháng bắt đầu, tháng kết thúc và bốn đơn giá.
 
+Khách cần cấp tài khoản có thể chọn **Liên hệ quản trị viên** trên màn hình đăng nhập để soạn thư trong Gmail. Chọn địa chỉ email ngay bên dưới để dùng ứng dụng thư mặc định. Hai liên kết chỉ điền sẵn người nhận và tiêu đề. Khách tự viết nội dung và bấm gửi. Không gửi mật khẩu, mã OTP hoặc bảng công qua email hỗ trợ.
+
 Khách không tự đăng ký. Khóa một tài khoản, thay số nhận OTP hoặc đổi quyền sẽ làm mất hiệu lực phiên liên quan. Khóa doanh nghiệp hoặc hết hạn sẽ chặn toàn bộ tài khoản khách thuộc doanh nghiệp đó.
 
 ### Tổng quan công việc

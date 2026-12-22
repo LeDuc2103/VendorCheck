@@ -1,5 +1,6 @@
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react'
 import {ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Smartphone} from 'lucide-react'
+import {SignInHelp} from './AdminContact.tsx'
 import {Brand,Copyright} from './Shell.tsx'
 import type {OtpMethod,OtpSent} from './api.ts'
 import type {WorkRole} from './approval.ts'
@@ -132,18 +133,17 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
       setError(({
         400:'Vui lòng kiểm tra lại thông tin đã nhập.',
         401:sent?'Mã sai, đã dùng hoặc hết hạn. Hãy kiểm tra lại hoặc yêu cầu gửi mã mới.':'Email hoặc mật khẩu chưa đúng.',
-        403:'Tài khoản đã bị khóa hoặc doanh nghiệp đã hết hạn. Vui lòng liên hệ quản trị viên.',
+        403:'Tài khoản đã bị khóa hoặc doanh nghiệp đã hết hạn.',
         409:'Tài khoản vừa thay đổi. Vui lòng đăng nhập lại.',
         429:wait>0?'Đã đạt giới hạn gửi mã. Vui lòng đợi để gửi lại.':'Bạn đã thử quá nhiều lần. Vui lòng đợi một phút.',
-        502:'Chưa gửi được mã. Hãy thử lại sau hoặc liên hệ quản trị viên kiểm tra dịch vụ gửi.',
-        503:'Kênh nhận mã chưa được cấu hình. Hãy liên hệ quản trị viên.'
+        502:'Chưa gửi được mã. Hãy thử lại sau hoặc yêu cầu hỗ trợ bên dưới.',
+        503:'Kênh nhận mã chưa được cấu hình.'
       } as Record<number,string>)[response.status]??unavailable)
     }catch{setError(unavailable)}
     finally{setBusy(false)}
   }
 
-  return <div className="signin">
-    <main className="auth">
+  return <div className="auth">
     <section className="auth-cover">
       <Brand/>
       <div className="auth-intro">
@@ -153,7 +153,7 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
       <Documents/>
       <div className="auth-privacy"><ShieldCheck/>Tệp Excel gốc được xử lý trên thiết bị của bạn.</div>
     </section>
-    <section className="auth-panel">
+    <main className="auth-panel">
       <form onSubmit={submit}>
         <div hidden={!!options}>
         <h1>{change?'Đặt mật khẩu mới':'Đăng nhập'}</h1>
@@ -191,7 +191,7 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
             {busy&&<p className="otp-help" role="status">Đang gửi mã…</p>}
             {seconds>0&&<p className="otp-help">Có thể gửi lại sau {seconds} giây.</p>}</>:
             options.admin?<p role="status">Trên máy chủ VendorCheck, chạy <strong>otp.bat</strong> để thêm email hoặc số điện thoại nhận OTP của quản trị viên. Sau đó quay lại đăng nhập.</p>:
-            <p role="status">Vui lòng liên hệ quản trị viên để kiểm tra email, số điện thoại và kênh gửi OTP của tài khoản.</p>}
+            <p role="status">Hãy dùng liên kết hỗ trợ bên dưới để yêu cầu kiểm tra kênh nhận mã của tài khoản.</p>}
         </>}
         {sent&&<>
           <h1>Xác nhận đăng nhập</h1>
@@ -208,11 +208,11 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
           <button name="channel" value={sent.channel} formNoValidate disabled={busy||seconds>0}>Gửi lại mã{seconds>0?' ('+seconds+'s)':''}</button>
           {options && options.methods.length>1&&<button type="button" disabled={busy} onClick={()=>{setError('');setSent(undefined)}}>Đổi kênh nhận</button>}
         </div>}
-        <div className="auth-switch">{change||options
-          ?<button type="button" disabled={busy} onClick={()=>{setChange(false);setOptions(undefined);setSent(undefined);setSeconds(0);setError('');setVisible(false)}}>Quay lại đăng nhập</button>
-          :'Cần tài khoản? Liên hệ quản trị viên.'}</div>
+        {(change||options)&&<div className="auth-switch">
+          <button type="button" disabled={busy} onClick={()=>{setChange(false);setOptions(undefined);setSent(undefined);setSeconds(0);setError('');setVisible(false)}}>Quay lại đăng nhập</button>
+        </div>}
+        <SignInHelp initial={!change&&!options}/>
       </form>
-    </section>
     </main>
     <Copyright/>
   </div>

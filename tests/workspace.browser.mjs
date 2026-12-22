@@ -27,6 +27,16 @@ async function scenario(sheet){
   }
   function layouts(page){
     if(!q('footer')?.textContent.includes('LÊ VĂN TÚC'))throw Error(page+' footer')
+    if(role==='guest'){
+      const link=q('.signin-help .admin-contact')
+      const gmail=new URL(link.href),email=new URL(q('.support-email').href)
+      const params=gmail.searchParams
+      if(gmail.origin!=='https://mail.google.com'||gmail.pathname!=='/mail/'||params.get('view')!=='cm'||
+        params.get('to')!=='leduc2103@gmail.com'||params.get('su')!=='VendorCheck – Yêu cầu hỗ trợ'||
+        params.size!==4||params.get('fs')!=='1'||link.target!=='_blank'||!link.relList.contains('noreferrer')||
+        email.protocol!=='mailto:'||email.pathname!==params.get('to')||email.searchParams.size!==1||
+        email.searchParams.get('subject')!==params.get('su'))throw Error('Support link on '+page)
+    }
     for(const [w,h] of [[320,640],[360,800],[375,812],[390,844],[430,932],[667,375],[760,960],
       [768,1024],[820,1180],[1024,768],[1100,900],[1180,820],[1280,720],[1440,960],[1920,1080]]){
       viewport(w,h)
@@ -35,6 +45,15 @@ async function scenario(sheet){
         const culprit=[...document.querySelectorAll('main *')].find(el=>el.getBoundingClientRect().right>root.clientWidth+2&&!el.closest('.scroll,.payable-table-wrap'))
         issues.push(page+' '+w+' overflow '+(root.scrollWidth-root.clientWidth)+' '+culprit?.tagName+'.'+culprit?.className)
       }
+      if(role==='guest'){
+        const cover=q('.auth-cover').getBoundingClientRect(),panel=q('.auth-panel').getBoundingClientRect()
+        const footer=q('footer').getBoundingClientRect()
+        if(cover.left!==0||q('.auth-cover').offsetTop!==0||Math.abs(panel.right-root.clientWidth)>1||
+          (w>760?Math.abs(cover.right-panel.left)>1||Math.abs(cover.bottom-footer.bottom)>1:
+          Math.abs(cover.bottom-panel.top)>1||Math.abs(cover.right-root.clientWidth)>1)||
+          footer.bottom+scrollY<h-1)issues.push(page+' '+w+' layout gap')
+        if(page==='login'&&h>=640&&root.scrollHeight>h+1)issues.push('login '+w+' extra height '+(root.scrollHeight-h))
+      }else if(q('.work-area').clientWidth!==q('main').offsetWidth)issues.push(page+' '+w+' limited width')
       if(role!=='guest'&&w<=760){
         const nav=q('.mobile-nav').getBoundingClientRect()
         if(nav.height<44||Math.abs(nav.bottom-h)>1)issues.push(page+' mobile navigation '+w)

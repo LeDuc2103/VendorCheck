@@ -1,6 +1,7 @@
 import {useEffect,useId,useMemo,useRef,useState,type FormEvent} from 'react'
 import {AlertTriangle,CalendarClock,Check,ChevronDown,Download,FileCheck2,History,Mail,Receipt,RefreshCw,RotateCcw,Wallet,X} from 'lucide-react'
 import {request} from './api.ts'
+import {AdminContact} from './AdminContact.tsx'
 import type {Account} from './Auth.tsx'
 import {roleNames} from './approval.ts'
 import type {RunRef} from './costs.ts'
@@ -103,7 +104,7 @@ function ReminderSettings({account,disabled,revision,task}:{
         {state.sentAt&&<p>Lần gửi thành công gần nhất · {new Date(state.sentAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}</p>}
         {state.status==='Failed'&&<p role="alert">Có lỗi khi gửi thư ngày {formatDate(state.attemptDay)}. Hệ thống sẽ kiểm tra lại vào ngày tiếp theo.</p>}
         {state.status==='Sending'&&<p>Chưa xác nhận được kết quả gửi ngày {formatDate(state.attemptDay)}. Hệ thống sẽ tránh gửi lặp trong ngày.</p>}
-        {!state.configured&&<p role="alert">Chưa thể gửi nhắc hạn. Hãy liên hệ quản trị viên để kiểm tra kênh email và lịch gửi.</p>}
+        {!state.configured&&<p role="alert">Chưa thể gửi nhắc hạn. <AdminContact/> để kiểm tra kênh email và lịch gửi.</p>}
         <div className="buttons">
           <button type="button" className={state.enabled?'':'primary'} disabled={disabled||(!state.enabled&&!state.configured)}
             onClick={toggle}>{state.enabled?'Tắt nhắc hạn':'Bật nhắc hạn'}</button>

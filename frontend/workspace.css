@@ -12,6 +12,9 @@ button svg{flex-shrink:0}
 :focus-visible{outline:3px solid #0b8d8d;outline-offset:3px}
 :where(button,input,select,textarea,a,[tabindex]){scroll-margin-block:12px}
 [hidden]{display:none!important}
+.admin-contact{color:#006e60;font-weight:650;text-underline-offset:3px}
+.admin-contact svg{vertical-align:-3px;margin-left:2px}
+.admin-contact:hover{color:#004b45}
 .vc-brand,.vc-footer,.rail-head,.rail button,.work-head,.work-company,.work-user,.rail-plan{display:flex;align-items:center}
 .vc-brand{gap:10px;letter-spacing:-.8px;font-weight:700;font-size:22px;line-height:1.2}
 .vc-brand span{color:white}
@@ -49,7 +52,7 @@ button svg{flex-shrink:0}
 .rail-account,.mobile-nav,.rail .rail-close,.mobile-menu{display:none}
 .skip-link{position:fixed;top:10px;left:10px;transform:translateY(-180%);z-index:30;background:white;color:var(--ink);padding:12px}
 .skip-link:focus{transform:none}
-.workspace main{width:min(100%,1480px);margin:0 auto;min-width:0;flex:1;padding:30px var(--gutter) 36px;overflow-wrap:anywhere;outline:none}
+.workspace main{width:100%;margin:0;min-width:0;flex:1;padding:30px var(--gutter) 36px;overflow-wrap:anywhere;outline:none}
 .workspace h1{font-size:clamp(24px,2.1vw,32px);line-height:1.26;letter-spacing:-.7px;margin:0 0 7px}
 .workspace h2{line-height:1.4;letter-spacing:-.25px}
 .workspace :is(h2,h3,p)>svg{flex-shrink:0}
