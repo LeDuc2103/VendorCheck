@@ -1,4 +1,4 @@
-import {useEffect,useId,useMemo,useState} from 'react'
+import {useEffect,useId,useMemo,useRef,useState} from 'react'
 import {Check,FileCheck2,History,RefreshCw,Undo2,Wallet} from 'lucide-react'
 import {request,type Run} from './api.ts'
 import type {Account} from './Auth.tsx'
@@ -51,7 +51,20 @@ export function Approvals({runs,initialId,...props}:Props){
   const shown=latest.filter(r=>(!filter||filter===r.state)&&
     [r.code,r.vendor,monthLabel(r.month),r.month.slice(0,7)].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   const run=(!filter&&!search?runs:shown).find(r=>r.runId===selected)??shown[0]
+  const panel=useRef<HTMLElement>(null)
+  const jump=useRef(initialId)
+  useEffect(()=>{
+    if(jump.current&&jump.current===run?.runId&&panel.current){
+      if(window.matchMedia('(max-width:920px)').matches){
+        panel.current.focus({preventScroll:true})
+        panel.current.scrollIntoView({block:'start'})
+      }
+      jump.current=''
+    }
+  },[run])
   function choose(id:string){
+    if(id&&id===run?.runId)panel.current?.scrollIntoView({block:'nearest'})
+    else jump.current=id
     select(id);setNotice('')
   }
   function saved(state:ApprovalState){
@@ -86,14 +99,14 @@ export function Approvals({runs,initialId,...props}:Props){
           {!shown.length&&<p>Không có kỳ phù hợp.</p>}
         </div>
       </article>
-      {run&&<ReviewPanel key={run.runId} run={run} saved={saved} {...props}/>}
+      {run&&<ReviewPanel key={run.runId} ref={panel} run={run} saved={saved} {...props}/>}
     </div>}
   </section>
 }
 
 type PanelProps=Omit<Props,'runs'|'initialId'>&{run:Run,saved:(state:ApprovalState)=>void}
 
-function ReviewPanel(props:PanelProps){
+function ReviewPanel({ref,...props}:PanelProps&{ref:React.Ref<HTMLElement>}){
   const {run,open,disabled}=props
   const [info,setInfo]=useState<ReviewInfo>()
   const [error,setError]=useState('')
@@ -105,7 +118,7 @@ function ReviewPanel(props:PanelProps){
     request<ReviewInfo>(route).then(data=>{if(active)setInfo(data)}).catch(e=>{if(active)setError(e.message)})
     return ()=>{active=false}
   },[route,run,revision])
-  return <article className="approval-panel">
+  return <article ref={ref} tabIndex={-1} className="approval-panel">
     <div className="line"><div><small>{monthLabel(run.month)} · PHIÊN #{run.version}</small>
       <h2>{run.code} · {run.vendor}</h2></div>
       <button disabled={disabled} onClick={()=>open(run)}><FileCheck2/>Xem đối soát</button></div>
@@ -134,7 +147,11 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
 
   function send(action:'confirm'|'return'|'approve'|'pay'){
     const title=run.vendor+' · '+monthLabel(run.month)+' · #'+run.version
-    if(action==='approve'&&!window.confirm('Duyệt '+cash(last?.amount)+(dueDate?' (hạn thanh toán '+formatDate(dueDate)+')':'')+' và khóa kỳ '+title+'?'))return
+    if(action==='approve'){
+      const deadline=dueDate?'Hạn thanh toán ngày '+formatDate(dueDate)+'.':
+        'Chưa đặt hạn thanh toán. Kỳ này sẽ không được nhắc qua email cho đến khi bổ sung hạn trong Công nợ.'
+      if(!window.confirm(deadline+'\n\nDuyệt '+cash(last?.amount)+' và khóa kỳ '+title+'?'))return
+    }
     if(action==='pay'&&!window.confirm('Xác nhận đã thanh toán đủ '+(payable&&BigInt(payable.paidAmount)>0n?'phần còn lại ':'')+cash(remainingText)+' cho '+title+' theo chứng từ '+reference.trim()+'?'))return
     void task(async()=>{
       const result=await request<{state:ApprovalState}>(route,{action,from:state,note:note.trim()||undefined,
@@ -186,7 +203,8 @@ function DecisionPanel({account,disabled,task,refresh,run,info,route,saved,onSav
         <span>{amount?cash(amount):'Nhập số tiền lớn hơn 0, tối đa 22 chữ số.'}</span></label>}
       {approve&&<label>Hạn thanh toán (tùy chọn)
         <input type="date" value={dueDate} min="2000-01-01" max="9998-12-31" onChange={e=>setDueDate(e.target.value)}/>
-        <span>Có thể đặt ngay khi duyệt hoặc cập nhật sau tại mục Công nợ.</span></label>}
+        {dueDate?<span>Có thể cập nhật hạn sau tại mục Công nợ.</span>:
+          <span className="deadline-warning">Chưa đặt hạn nên kỳ này chưa có trong email nhắc hạn. Có thể bổ sung sau tại mục Công nợ.</span>}</label>}
       {pay&&<label>Mã chứng từ thanh toán đủ {payable&&BigInt(payable.paidAmount)>0n?'phần còn lại ('+cash(payable.remainingAmount)+')':''}
         <input value={reference} maxLength={80} aria-invalid={!!referenceError} aria-describedby={referenceError?referenceErrorId:undefined}
           onChange={e=>setReference(e.target.value)} placeholder="Ví dụ PC-001"/>

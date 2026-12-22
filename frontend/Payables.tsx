@@ -1,4 +1,4 @@
-import {useEffect,useId,useMemo,useState,type FormEvent} from 'react'
+import {useEffect,useId,useMemo,useRef,useState,type FormEvent} from 'react'
 import {AlertTriangle,CalendarClock,Check,ChevronDown,Download,FileCheck2,History,Mail,Receipt,RefreshCw,RotateCcw,Wallet,X} from 'lucide-react'
 import {request} from './api.ts'
 import type {Account} from './Auth.tsx'
@@ -126,6 +126,8 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
   const [vendorFilter,setVendorFilter]=useState('')
   const [search,setSearch]=useState('')
   const [selectedId,setSelectedId]=useState(initialRunId??'')
+  const jump=useRef(initialRunId)
+  const panel=useRef<HTMLElement>(null)
   const [notice,setNotice]=useState('')
   const [exporting,setExporting]=useState(false)
   const [exportReason,setExportReason]=useState('')
@@ -144,7 +146,7 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
   },[listRoute,revision])
 
   useEffect(()=>{
-    if(initialRunId) setSelectedId(initialRunId)
+    if(initialRunId){jump.current=initialRunId;setSelectedId(initialRunId)}
   },[initialRunId])
 
   const today=data?.today??''
@@ -158,6 +160,13 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
     [data,filtered]
   )
   const selectedView=useMemo(()=>selectedPayable(filtered,selectedId),[filtered,selectedId])
+  useEffect(()=>{
+    if(jump.current&&selectedView?.item.runId===jump.current&&panel.current){
+      panel.current.focus({preventScroll:true})
+      panel.current.scrollIntoView({block:'start'})
+      jump.current=undefined
+    }
+  },[selectedView])
 
   function reload(){
     setRevision(n=>n+1)
@@ -438,7 +447,11 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
                   </td>
                   <td className="actions-cell">
                     <button type="button" className={active?'primary':'link'}
-                      onClick={()=>{setSelectedId(item.runId);setNotice('')}}>
+                      onClick={()=>{
+                        if(active)panel.current?.scrollIntoView({block:'start'})
+                        else jump.current=item.runId
+                        setSelectedId(item.runId);setNotice('')
+                      }}>
                       {active?'Đang xem':item.hasPendingReversal?'Xem yêu cầu đảo':canPay&&view.remaining>0n?'Thanh toán / Chi tiết':'Chi tiết'}
                     </button>
                   </td>
@@ -448,7 +461,7 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
           </div>}
         </article>}
 
-        {selectedView&&<PayableDetailPanel
+        {selectedView&&<section ref={panel} tabIndex={-1} aria-label="Chi tiết công nợ đã chọn"><PayableDetailPanel
           key={selectedView.item.runId+'-'+revision}
           view={selectedView}
           today={today}
@@ -462,7 +475,7 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
           onChanged={msg=>{setNotice(msg);reload()}}
           openRun={openRun}
           openApproval={openApproval}
-        />}
+        /></section>}
       </>}
   </section>
 }

@@ -40,8 +40,6 @@
 .source-pricing td:nth-child(6){white-space:normal;min-width:185px;max-width:365px;text-align:left}
 .source-pricing th:nth-child(6){text-align:left}
 .source-pricing td:nth-child(3){white-space:normal;overflow-wrap:anywhere;min-width:105px;max-width:190px}
-.bar{min-height:68px;height:auto;padding-block:10px}
-.bar nav{gap:4px}
 @media(max-width:950px){
  .rate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .contracts>.line{flex-direction:column;align-items:stretch}

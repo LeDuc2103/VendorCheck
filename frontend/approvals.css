@@ -36,12 +36,6 @@
 .approval-history li>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
 .approval-history time{font-size:13px;color:#526677}
 .approval-history p{margin:3px 0}
-header .bar nav{flex-wrap:wrap;gap:3px}
-header .bar nav button{padding:9px}
-@media(max-width:1190px){
- header .bar{height:auto;min-height:68px;flex-wrap:wrap;padding:12px 0}
- header .bar nav{order:3;width:100%}
-}
 @media(max-width:850px){
  .approval-layout{grid-template-columns:minmax(0,1fr)}
  .queue{max-height:220px}
@@ -51,5 +45,4 @@ header .bar nav button{padding:9px}
 @media(max-width:480px){
  .approvals .buttons button{width:100%}
  .queue{max-height:154px}
- header .bar nav button{padding:7px}
 }

@@ -112,10 +112,17 @@ test('đóng đăng ký, không tự nâng quyền, mật khẩu tạm và đăn
 test('lưu phiên bản, kiểm tra chéo doanh nghiệp, khóa, nhật ký và gia hạn',async()=>{
   const rows={factory:[{...basic,row:5}],vendor:[{...basic,row:8,amount:100}]}
   const path='reconciliations?vendorId='+vendor+'&month=2026-12-01'
-  const one=await (await request(path,cookie,rows)).json()
+  const first=path+'&expectedLatestRunId=00000000-0000-0000-0000-000000000000'
+  const raced=await Promise.all([1,2].map(()=>fetch(api+'/v1/'+first,
+    {method:'POST',headers:{...headers(),Cookie:cookie},body:JSON.stringify(rows)})))
+  assert.deepEqual(raced.map(r=>r.status).sort(),[200,409])
+  assert.equal((await raced.find(r=>!r.ok)!.json()).code,'latest_changed')
+  const one=await raced.find(r=>r.ok)!.json()
   assert.equal(one.version,1)
-  const two=await (await request(path,cookie,rows)).json()
+  const next=path+'&expectedLatestRunId='+one.runId
+  const two=await (await request(next,cookie,rows)).json()
   assert.equal(two.version,2)
+  assert.equal((await (await request(next,cookie,rows,409)).json()).code,'latest_changed')
   const list=await (await request('reconciliations',cookie)).json()
   assert.equal(list.runs.length,2)
   assert.equal(list.runs[0].net,'-119900')
@@ -393,6 +400,11 @@ test('phê duyệt tách người lập và người xác nhận khỏi người
   await request(role,admin,{workRole:'Manager'})
   await request('auth/me',maker.session,undefined,401)
   const promoted=await login(maker.email,maker.pass)
+  for(const [session,prepared] of [[promoted,true],[owner.session,true],[manager.session,false]] as const){
+    const catalog=await (await request('reconciliations',session)).json()
+    assert.match(catalog.today,/^\d{4}-\d{2}-\d{2}$/)
+    assert.equal(catalog.runs.find((r:any)=>r.runId===next.runId).preparedByMe,prepared)
+  }
   await request(current,promoted,approve,403)
   await request(current,manager.session,{...approve,amount:'1'},400)
   await request(current,manager.session,{...approve,expectedSequence:0},400)
@@ -923,12 +935,16 @@ test('đảo giao dịch thanh toán ghi sai: tách quyền duyệt, mở lại 
   // Accountant requests reversal #1 -> Manager rejects -> Accountant requests again & cancels own request
   const r1=await (await request('payables/'+saved.runId+'/reversals',acc.session,{targetSequence:1,reason:'Ghi nhầm 250.000đ thay vì 200.000đ'})).json()
   assert.equal(r1.status,'Pending')
+  const onHome=async()=> (await (await request('reconciliations',mgr.session)).json()).runs
+    .find((r:any)=>r.runId===saved.runId)
+  assert.equal((await onHome()).hasPendingReversal,true)
   await request('payables/'+saved.runId+'/reversals',own.session,{targetSequence:2,reason:'Thử tạo yêu cầu song song'},409)
   await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',acc.session,{action:'approve'},403)
   await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',mgr.session,{action:'reject',note:'ngắn'},400)
   await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',mgr.session,{action:'reject',note:'abc😀'},400)
   await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',mgr.session,{action:'reject',note:'Cần đối chiếu sao kê ngân hàng trước'})
   await request('payables/'+saved.runId+'/reversals/'+r1.reversalId+'/decide',own.session,{action:'approve'},409)
+  assert.equal((await onHome()).hasPendingReversal,false)
 
   const r2=await (await request('payables/'+saved.runId+'/reversals',acc.session,{targetSequence:1,reason:'Bấm nhầm đợt cần rút lại'})).json()
   await request('payables/'+saved.runId+'/reversals/'+r2.reversalId+'/decide',own.session,{action:'cancel'},403)

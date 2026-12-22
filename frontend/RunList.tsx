@@ -20,15 +20,15 @@ export function RunList({runs,open,approval,...access}:Access&{runs:Run[],open:(
     return <VersionCompare {...access} runs={versions.sort((a,b)=>a.version-b.version)} start={start} back={()=>setStart(undefined)}/>
   return <>
     <p className="run-hint"><ArrowRightLeft/>Chọn So sánh ở kỳ có từ hai phiên bản của cùng nhà thầu.</p>
-    <div className="scroll"><table className="history-table"><thead><tr>
+    <div className="scroll" tabIndex={0} role="region" aria-label="Các phiên theo nhà thầu"><table className="history-table"><thead><tr>
     {['Nhà thầu','Kỳ','Phiên bản','Phê duyệt','Khớp','Cần kiểm tra','Chênh ròng (đ)','Thao tác'].map(t=><th key={t}>{t}</th>)}
   </tr></thead><tbody>{runs.map(r=><tr key={r.runId}>
-    <td>{r.code} · {r.vendor}</td><td>{r.month.slice(0,7)}</td><td>#{r.version}</td>
-    <td>{approval?<button className="link" disabled={disabled} onClick={()=>approval(r.runId)}>
+    <td>{r.code} · {r.vendor}</td><td data-label="Kỳ">{r.month.slice(0,7)}</td><td data-label="Phiên bản">#{r.version}</td>
+    <td data-label="Phê duyệt">{approval?<button className="link" disabled={disabled} onClick={()=>approval(r.runId)}>
       {r.state==='Approved'&&r.payablePaid&&BigInt(r.payablePaid)>0n?'Thanh toán một phần':stateNames[r.state]}
-    </button>:(r.state==='Approved'&&r.payablePaid&&BigInt(r.payablePaid)>0n?'Thanh toán một phần':stateNames[r.state])}</td><td>{r.matched}</td>
-    <td>{r.changed+r.duplicate+r.missingFactory+r.missingVendor}</td>
-    <td>{r.net?BigInt(r.net).toLocaleString('vi-VN'):'—'}</td>
+    </button>:(r.state==='Approved'&&r.payablePaid&&BigInt(r.payablePaid)>0n?'Thanh toán một phần':stateNames[r.state])}</td><td data-label="Khớp">{r.matched}</td>
+    <td data-label="Cần kiểm tra">{r.changed+r.duplicate+r.missingFactory+r.missingVendor}</td>
+    <td data-label="Chênh ròng (đ)">{r.net?BigInt(r.net).toLocaleString('vi-VN'):'—'}</td>
     <td><div className="run-actions">
       <button className="link" disabled={disabled} onClick={()=>open(r)}>Xem chi tiết</button>
       {groups.get(groupKey(r))!.length>1&&<button className="run-compare" disabled={disabled}

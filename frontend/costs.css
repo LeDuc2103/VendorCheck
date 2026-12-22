@@ -53,12 +53,6 @@
 .cost-rank .empty{text-align:center}
 .cost-empty{margin-top:20px;display:grid;justify-items:center;gap:8px;text-align:center;padding:55px 20px}
 .cost-empty svg{color:#007863;width:36px;height:36px}
-.bar nav{flex-wrap:wrap}
-@media(max-width:1120px){
- .bar{height:auto;min-height:68px;padding:10px 0;flex-wrap:wrap}
- .bar nav{width:100%;order:3;gap:4px}
- .bar nav button{padding:8px 9px}
-}
 @media(max-width:860px),(min-width:1081px) and (max-width:1200px){
  .cost-charts,.cost-metrics{gap:10px}
  .costs article{padding:16px}
@@ -97,5 +91,4 @@
  .cost-rank td div{margin:0}
  .cost-rank td:nth-child(4){grid-row:2}
  .cost-rank tr:last-child{border-bottom:1px solid #dbe5ec}
- .bar nav button{padding:7px 6px}
 }

@@ -6,7 +6,7 @@ namespace VendorCheck.Api.Services;
 
 public static class History
 {
-    public static async Task<object> Catalog(VendorCheckDbContext db, Guid id, bool admin)
+    public static async Task<object> Catalog(VendorCheckDbContext db, Guid id, bool admin, Guid? viewer = null)
     {
         var vendors = await db.Vendors.Where(v => v.TenantId == id && (admin || !v.IsArchived))
             .OrderBy(v => v.Name).Select(v => new { v.VendorId, v.Code, v.Name, v.IsArchived }).ToListAsync();
@@ -21,11 +21,15 @@ public static class History
                 r.Matched, r.Changed, r.MissingFactory, r.MissingVendor, r.Duplicate, r.Paired,
                 state = db.ApprovalEvents.Where(e => e.TenantId == r.TenantId && e.RunId == r.RunId)
                     .OrderByDescending(e => e.Step).Select(e => e.State).FirstOrDefault() ?? "Legacy",
+                preparedByMe = viewer != null && db.ApprovalEvents.Any(e => e.TenantId == r.TenantId &&
+                    e.RunId == r.RunId && e.ActorId == viewer && (e.State == "Pending" || e.State == "Confirmed")),
+                hasPendingReversal = p != null && db.VendorPaymentReversals.Any(x =>
+                    x.TenantId == r.TenantId && x.RunId == r.RunId && x.Status == "Pending"),
                 payableTotal = p == null ? null : p.TotalAmount.ToString(),
                 payablePaid = p == null ? null : p.PaidAmount.ToString(),
                 dueDate = p == null ? (DateOnly?)null : p.DueDate,
                 net = (r.Higher - r.Lower).ToString() }).ToArrayAsync();
-        return new { vendors, runs, contracts };
+        return new { vendors, runs, contracts, today = AccessScope.Today };
     }
 
     public static Task<ReconciliationRow[]> Rows(VendorCheckDbContext db, Guid id, Guid runId) =>

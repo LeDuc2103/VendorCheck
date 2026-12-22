@@ -45,12 +45,28 @@ Bốn vai trò khách có thể xem lịch sử và chi phí trong doanh nghiệ
 
 Khách không tự đăng ký. Khóa một tài khoản, thay số nhận OTP hoặc đổi quyền sẽ làm mất hiệu lực phiên liên quan. Khóa doanh nghiệp hoặc hết hạn sẽ chặn toàn bộ tài khoản khách thuộc doanh nghiệp đó.
 
+### Tổng quan công việc
+
+Sau khi đăng nhập, khách hàng thấy **Tổng quan** theo vai trò. Chọn một ô để lọc danh sách, chọn từng dòng để mở đúng phiên trong **Phê duyệt** hoặc **Công nợ**. Chỉ phiên mới nhất của mỗi nhà thầu trong từng tháng được tính. Một kỳ có thể thuộc nhiều nhóm.
+
+| Vai trò | Các nhóm trên Tổng quan |
+| --- | --- |
+| Chủ doanh nghiệp | Chờ kiểm tra, chờ bạn duyệt, đã quá hạn, chưa đặt hạn |
+| Nhân viên đối soát | Chờ kiểm tra, cần điều chỉnh, đang chờ duyệt, tất cả các kỳ |
+| Trưởng phòng | Chờ bạn duyệt, chờ duyệt đảo, đã quá hạn, chưa đặt hạn |
+| Kế toán | Còn phải trả, đã quá hạn, đến hạn từ hôm nay đến 7 ngày tới, chưa đặt hạn |
+
+**Chờ bạn duyệt** loại các kỳ do chính người xem lập hoặc xác nhận. **Chưa đặt hạn** chỉ đếm khoản đã duyệt còn dư. Nếu bỏ trống hạn lúc duyệt, hệ thống cảnh báo và cho phép tiếp tục. Chọn **Chưa đặt hạn** rồi chọn khoản cần cập nhật. Hạn mới sẽ được xét từ lần nhắc tiếp theo nếu người dùng đã đăng ký.
+
+Admin mở thẳng **Doanh nghiệp**. Trên máy tính, chọn mục ở thanh bên trái. Trên điện thoại, dùng thanh dưới cùng hoặc **Menu** để xem tài khoản và tất cả mục được phép truy cập.
+
 ### 2. Nhập hai bảng và kiểm tra
 
-1. Chọn **Nhập dữ liệu**, nhà thầu và tháng. Đối chiếu kỳ trong tệp với tháng đã chọn. Ứng dụng chưa tự xác minh kỳ trong nội dung tệp.
+1. Chọn **Nhập dữ liệu**, nhà thầu và tháng. Kiểm tra lại tháng khi hệ thống cảnh báo tên tệp, tên trang tính hoặc cột kỳ không khớp.
 2. Tải lên **Bảng công nhà máy** và **Bảng kê nhà thầu**. Kiểm tra các cột được ghép, nhất là mã có số 0 ở đầu, giờ tăng ca và đơn giá. Bấm **Đối soát và lưu**.
-3. Ở **Tổng quan**, chọn nhóm khớp, lệch, mã trùng hoặc mã thiếu. Trong **Chi tiết**, nhấn mã nhân viên để tra lại dòng của từng nguồn. Có thể xuất cả kỳ hoặc các mã đang lọc.
-4. Nếu chưa có giá hiệu lực, vẫn đối chiếu được hai tệp. Kết quả theo hợp đồng để trống và có cảnh báo. Khi sửa giá, các phiên đã lưu tiếp tục dùng bộ giá gắn với phiên đó.
+3. Ở **Kết quả**, chọn nhóm khớp, lệch, mã trùng hoặc mã thiếu. Trong **Chi tiết**, nhấn mã nhân viên để tra lại dòng của từng nguồn. Có thể xuất cả kỳ hoặc các mã đang lọc.
+4. Nếu mạng bị ngắt khi lưu, kiểm tra **Lịch sử** trước khi gửi lại. Nếu kỳ đã có phiên mới kể từ lúc mở màn hình nhập, hệ thống chặn lần lưu từ dữ liệu cũ. Mở lại **Nhập dữ liệu** để cập nhật và kiểm tra trước khi chủ động lập phiên tiếp theo.
+5. Nếu chưa có giá hiệu lực, vẫn đối chiếu được hai tệp. Kết quả theo hợp đồng để trống và có cảnh báo. Khi sửa giá, các phiên đã lưu tiếp tục dùng bộ giá gắn với phiên đó.
 
 **Quy ước Excel**
 
@@ -104,7 +120,7 @@ Mỗi sáng khoảng 8 giờ theo giờ Việt Nam, hệ thống tổng hợp c�
 
 ## Thử một kỳ với bốn mã nhân viên
 
-Sau khi đăng nhập, chọn **Thử dữ liệu mẫu** để xem nhanh mà không lưu. Để thử đầy đủ quy trình, dùng một doanh nghiệp thử, tạo nhà thầu và hợp đồng có hiệu lực trong tháng đang chọn.
+Với quyền lập phiên, chọn **Nhập dữ liệu → Thử dữ liệu mẫu** để xem nhanh mà không lưu. Để thử đầy đủ quy trình, dùng một doanh nghiệp thử, tạo nhà thầu và hợp đồng có hiệu lực trong tháng đang chọn.
 
 | Đơn giá | Giờ thường | Tăng ca | Ngày lễ | Phụ cấp đêm |
 | --- | ---: | ---: | ---: | ---: |
@@ -193,12 +209,12 @@ Trình duyệt đọc hai tệp gốc. Khi lưu, API nhận các dòng đã chu�
 ```powershell
 npm.cmd test
 npm.cmd run build
-node --test tests/reminders.browser.mjs
+node --test tests/reminders.browser.mjs tests/workspace.browser.mjs
 dotnet build backend --configuration Release --no-restore
 npm.cmd run test:api
 ```
 
-Bài `tests/reminders.browser.mjs` chạy trên bản vừa build trong `dist` bằng Chrome hoặc Edge ẩn. Có thể đặt `CHROME_PATH` nếu trình duyệt nằm ở vị trí khác. Bài này dùng API giả lập trên máy để thử tải chậm, lỗi kết nối sau khi lưu và tắt nhắc hạn khi kênh email gặp sự cố.
+Hai bài kiểm thử trình duyệt dùng bản vừa build trong `dist`, Chrome hoặc Edge ẩn và API giả trên máy. Có thể đặt `CHROME_PATH` nếu trình duyệt nằm ở vị trí khác. Bài `tests/reminders.browser.mjs` thử tải chậm, lỗi kết nối sau khi lưu và tắt nhắc hạn khi kênh email gặp sự cố. Bài `tests/workspace.browser.mjs` kiểm tra các màn hình theo vai trò ở 15 kích thước, điều hướng, ghép cột, bỏ bản nháp, cảnh báo khi duyệt và mở đúng khoản chưa đặt hạn.
 
 Bài API cần cụm PostgreSQL local đang chạy và các cổng 5191–5193 trống. Nó tạo database tạm, dùng SMTP và SMS giả lập, sau đó dọn dữ liệu thử. Kiểm tra [tiến trình API](https://127.0.0.1:5189/api/health) và [kết nối database](https://127.0.0.1:5189/api/health/database) khi chạy ứng dụng.
 

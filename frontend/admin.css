@@ -1,13 +1,3 @@
-.admin{display:grid;grid-template-columns:235px minmax(0,1fr);min-height:100dvh}
-.sidebar{background:#102d40;padding:30px 18px;display:flex;flex-direction:column;gap:26px;color:white}
-.sidebar .brand{padding:0 10px}
-.operator{display:flex;gap:8px;align-items:center;font-size:13px;color:#a7e6d9;padding:0 10px}
-.operator svg{width:17px}
-.sidebar nav{display:grid;gap:6px}
-.sidebar nav button,.sidebar .exit{padding:13px 15px;justify-content:flex-start;gap:13px}
-.sidebar nav [aria-current]{background:#14615e}
-.sidebar .exit{background:transparent;border-color:#466377;margin-top:auto}
-.admin main{width:min(92%,1180px);min-width:0;margin:0 auto}
 .admin fieldset{border:0;padding:0;margin:0;min-width:0}
 .admin article,.admin aside,.admin .notice{margin:20px 0}
 .admin h2+p,.admin main>.line{margin-bottom:18px}
@@ -31,18 +21,8 @@
 .admin main,.admin .record>div{overflow-wrap:anywhere}
 .empty{padding:32px 0;text-align:center;color:#536b78}
 .saved{color:#00624f;background:#ddf5eb;padding:10px 14px;border-radius:8px;margin:16px 0}
-@media(max-width:1080px){
- .admin{grid-template-columns:1fr;grid-template-rows:auto 1fr}
- .sidebar{padding:14px 4%;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
- .sidebar nav{display:flex;flex-wrap:wrap;order:3;width:100%;gap:3px}
- .sidebar nav button,.sidebar .exit{padding:8px;gap:6px}
- .sidebar .brand{padding:0}
- .sidebar .exit{margin:0}
- .operator{display:none}
-}
 @media(max-width:700px){
  .admin .counters{grid-template-columns:1fr 1fr;gap:10px}
- .sidebar nav button{font-size:13px}
  .admin main>.line,.admin form{align-items:stretch;flex-direction:column}
  .admin table form{flex-direction:row}
  .admin .record .buttons{justify-content:flex-start}

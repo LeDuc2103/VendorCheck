@@ -1,5 +1,6 @@
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react'
-import {ArrowRight, Eye, EyeOff, Layers, LockKeyhole, Mail, ShieldCheck, Smartphone} from 'lucide-react'
+import {ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Smartphone} from 'lucide-react'
+import {Brand,Copyright} from './Shell.tsx'
 import type {OtpMethod,OtpSent} from './api.ts'
 import type {WorkRole} from './approval.ts'
 import './auth.css'
@@ -141,21 +142,22 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
     finally{setBusy(false)}
   }
 
-  return <main className="auth">
+  return <div className="signin">
+    <main className="auth">
     <section className="auth-cover">
-      <div className="brand"><Layers aria-hidden="true"/>VendorCheck</div>
+      <Brand/>
       <div className="auth-intro">
         <h2>Đối soát chi phí<br/><strong>lao động thuê ngoài</strong></h2>
-        <p>Đối chiếu bảng công nhà máy với bảng kê nhà thầu để tìm chênh lệch về giờ công và số tiền.</p>
-        <Documents/>
+        <p>Kiểm tra chênh lệch, duyệt từng kỳ và theo dõi công nợ nhà thầu tại một nơi.</p>
       </div>
-      <div className="auth-privacy"><ShieldCheck size={18}/>Lưu kết quả theo doanh nghiệp, không lưu tệp Excel gốc</div>
+      <Documents/>
+      <div className="auth-privacy"><ShieldCheck/>Tệp Excel gốc được xử lý trên thiết bị của bạn.</div>
     </section>
     <section className="auth-panel">
       <form onSubmit={submit}>
         <div hidden={!!options}>
         <h1>{change?'Đặt mật khẩu mới':'Đăng nhập'}</h1>
-        <p>{change?'Thay mật khẩu tạm để tiếp tục sử dụng VendorCheck.':'Sử dụng tài khoản được quản trị viên cấp.'}</p>
+        <p>{change?'Thay mật khẩu tạm để tiếp tục sử dụng VendorCheck.':'Dùng tài khoản doanh nghiệp để vào VendorCheck.'}</p>
         <label>Email
           <span><Mail/><input type="email" name="email" readOnly={change||!!options} required autoComplete="username" maxLength={254} placeholder="ban@congty.vn"/></span>
         </label>
@@ -211,25 +213,47 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
           :'Cần tài khoản? Liên hệ quản trị viên.'}</div>
       </form>
     </section>
-  </main>
+    </main>
+    <Copyright/>
+  </div>
 }
 
 function Documents(){
-  return <svg className="auth-documents" viewBox="0 0 470 240" aria-hidden="true">
-    <ellipse cx="231" cy="127" rx="216" ry="76" fill="none" stroke="#6ce7c2" strokeOpacity=".38" strokeDasharray="4 7" transform="rotate(-13 231 127)"/>
-    {[0,1].map(i=><g key={i} transform={i?'translate(218 33) rotate(7 96 83)':'translate(43 28) rotate(-8 96 83)'}>
-      <rect width="198" height="169" rx="13" fill={i?'#f6fffd':'#d9eeef'}/>
-      <rect x="18" y="18" width="27" height="27" rx="7" fill={i?'#c9f5e6':'#b5d9e0'}/>
-      <path d="M25 27h13m-13 5h13m-13 5h8" stroke={i?'#008971':'#337a89'} strokeWidth="2.5" strokeLinecap="round"/>
-      <text x="55" y="37" fontSize="15" fontWeight="700" fill="#143c4f">{i?'Bảng kê':'Bảng công'}</text>
-      <path d="M18 59h162" stroke="#c0dadf"/>
-      {[0,1,2,3].map(j=><g key={j} transform={'translate(20 '+(73+j*21)+')'}>
-        <rect width={[72,89,60,76][j]} height="6" rx="3" fill="#a7c5ce"/>
-        <rect x="119" width={38} height="6" rx="3" fill={j===1?'#e7ac59':'#8db7bd'}/>
+  return <svg className="auth-art" viewBox="0 0 480 234" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="sheet" x2=".9" y2="1"><stop stopColor="#fff"/><stop offset="1" stopColor="#d7ebf2"/></linearGradient>
+      <linearGradient id="mint" x2=".8" y2="1"><stop stopColor="#47e8c4"/><stop offset="1" stopColor="#079d8d"/></linearGradient>
+      <linearGradient id="area" x2="0" y2="1"><stop stopColor="#15bd9c" stopOpacity=".4"/><stop offset="1" stopColor="#15bd9c" stopOpacity="0"/></linearGradient>
+      <pattern id="squares" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M0 26V0H26" stroke="#b9ffff" strokeOpacity=".18"/></pattern>
+    </defs>
+    <rect y="4" width="480" height="228" fill="url(#squares)"/>
+    <g stroke="#50d6c3" strokeOpacity=".62" strokeWidth="1.5" strokeDasharray="4 5">
+      <path d="M27 45H363Q386 45 386 68V188H66V45"/><path d="M443 155V102H392"/>
+    </g>
+    {[[27,45],[443,155],[66,188]].map(([x,y])=><circle key={x} cx={x} cy={y} r="4" fill="#64efd6"/>)}
+    <g transform="translate(78 24)">
+      <rect x="3" y="9" width="274" height="174" rx="15" fill="#041a2f" opacity=".3"/>
+      <rect width="274" height="174" rx="15" fill="url(#sheet)"/>
+      <path d="M0 31H274" stroke="#c3dbe6"/>
+      {[0,1,2].map(i=><circle key={i} cx={17+10*i} cy="16" r="3" fill={i?'#aacbd8':'#0cb999'}/>)}
+      <rect x="187" y="13" width="68" height="6" rx="3" fill="#bad8e2"/>
+      <path d="M22 49h74M22 59h44" stroke="#264760" strokeWidth="5" strokeLinecap="round"/>
+      {[0,1,2].map(i=><path key={i} d={'M19 '+(83+i*27)+'H253'} stroke="#c6dce6" strokeDasharray="4 3"/>)}
+      <path d="M20 144l32-20 23 7 39-30 31 9 41-36 26 16 40-35V155H20Z" fill="url(#area)"/>
+      <path d="M20 144l32-20 23 7 39-30 31 9 41-36 26 16 40-35" stroke="#00a58c" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+      <g stroke="#00a58c" fill="#fff" strokeWidth="3">{[[52,124],[114,101],[186,74],[252,55]].map(([x,y])=><circle key={x} cx={x} cy={y} r="4"/>)}</g>
+    </g>
+    <g transform="translate(274 109)">
+      <rect x="2" y="5" width="163" height="102" rx="12" fill="#00182e" opacity=".18"/>
+      <rect width="163" height="102" rx="12" fill="#fff"/>
+      {[0,1,2].map(i=><g key={i} transform={'translate(15 '+(14+i*27)+')'}>
+        <rect width="17" height="17" rx="5" fill="#cff6eb"/>
+        <path d="m5 8 3 3 5-6" stroke="#008774" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        <rect x="26" y="5" width={57-i*8} height="6" rx="3" fill="#b6cfdc"/>
+        <rect x="99" y="5" width="32" height="6" rx="3" fill="#6fb9ae"/>
       </g>)}
-    </g>)}
-    <circle cx="226" cy="169" r="42" fill="#084a48" opacity=".13"/>
-    <circle cx="226" cy="165" r="35" fill="#00a77e" stroke="#d3fff0" strokeWidth="5"/>
-    <path d="m211 165 10 10 20-21" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+    </g>
+    <g transform="translate(32 103)"><rect width="78" height="78" rx="22" fill="url(#mint)" stroke="#94f9e6" strokeWidth="2"/>
+      <path d="m21 40 12 12 25-28" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/></g>
   </svg>
 }

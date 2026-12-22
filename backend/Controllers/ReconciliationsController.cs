@@ -18,7 +18,7 @@ public sealed class ReconciliationsController(ReconciliationService service, Ven
     {
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.SetTenant(TenantId);
-        return Ok(await History.Catalog(db, TenantId, false));
+        return Ok(await History.Catalog(db, TenantId, false, AuthController.Current(User).UserId));
     }
 
     [HttpGet("costs")]
@@ -60,7 +60,7 @@ public sealed class ReconciliationsController(ReconciliationService service, Ven
     [HttpPost]
     [RequestSizeLimit(10_000_000)]
     public async Task<IActionResult> Save([FromQuery] Guid vendorId, [FromQuery] DateOnly month, PreviewRequest input,
-        [FromQuery] Guid? expectedContractId = null)
+        [FromQuery] Guid? expectedContractId = null, [FromQuery] Guid? expectedLatestRunId = null)
     {
         var actor = AuthController.Current(User);
         if (!WorkRoles.CanPrepare(actor.WorkRole)) return Forbid();
@@ -75,6 +75,9 @@ public sealed class ReconciliationsController(ReconciliationService service, Ven
                 .OrderByDescending(e => e.Step).Select(e => e.State).FirstOrDefaultAsync();
             if (state is "Confirmed" or "Approved" or "Paid") return Conflict(new { code = "period_locked", state });
         }
+        // Check the version displayed at submission while holding the same lock as approval.
+        if (expectedLatestRunId.HasValue && expectedLatestRunId != (latest ?? Guid.Empty))
+            return Conflict(new { code = "latest_changed" });
         var contract = await db.VendorContracts.AsNoTracking().SingleOrDefaultAsync(c => c.TenantId == TenantId &&
             c.VendorId == vendorId && !c.IsArchived && c.StartMonth <= month && month <= c.EndMonth);
         if (expectedContractId.HasValue && expectedContractId != (contract?.ContractId ?? Guid.Empty))

@@ -1,7 +1,7 @@
 import {roleNames,type WorkRole} from './approval.ts'
 import {PaymentHistory,Timeline} from './Approvals.tsx'
 import {useEffect,useState,type FormEvent} from 'react'
-import {Building2,Users,BriefcaseBusiness,Files,History,Layers,LogOut,Plus,ShieldCheck,Package,Archive,ChartColumn,FileSignature,Wallet} from 'lucide-react'
+import {Building2,Users,BriefcaseBusiness,Files,History,Plus,Package,Archive,ChartColumn,FileSignature,Wallet} from 'lucide-react'
 import {Contracts,PriceReview} from './Contracts.tsx'
 import {extraText} from './check.ts'
 import {request,fromHistory,type Catalog,type RunDetail,type OtpMethod,type OtpSent} from './api.ts'
@@ -9,6 +9,8 @@ import {CostDashboard,useCostThreshold} from './CostDashboard.tsx'
 import type {RunRef} from './costs.ts'
 import {Payables} from './Payables.tsx'
 import {RunList} from './RunList.tsx'
+import type {Account} from './Auth.tsx'
+import {Shell} from './Shell.tsx'
 import './admin.css'
 
 type Plan={name:string,users:number|null,vendors:number|null}
@@ -37,7 +39,8 @@ function phoneValid(body:FormDataEntryValue|undefined|null){
   return phone.startsWith('+84')?/^\+84[35789]\d{8}$/.test(phone):/^\+[1-9]\d{7,14}$/.test(phone)
 }
 
-export function Admin({logout,userId}:{logout:()=>void,userId:string}){
+export function Admin({logout,account}:{logout:()=>void,account:Account}){
+  const {userId}=account
   const [data,setData]=useState<Dashboard>()
   const [selected,setSelected]=useState('')
   const threshold=useCostThreshold(selected)
@@ -135,19 +138,10 @@ export function Admin({logout,userId}:{logout:()=>void,userId:string}){
   }
   const trial=data?new Date(Date.parse(data.today)+13*86400000).toISOString().slice(0,10):''
   const scope=(tab>0&&tab<4)||tab===7||tab===8||tab===9
-  return <div className="admin">
-    <div className="sidebar">
-      <div className="brand"><Layers/>VendorCheck</div>
-      <div className="operator"><ShieldCheck/>Quản trị hệ thống</div>
-      <nav>{tabs.map((title,i)=>{
-        const Icon=icons[i]
-        return <button disabled={busy} key={title} aria-current={tab===i?'page':undefined}
-          onClick={()=>navigate(i)}><Icon/>{title}</button>
-      })}</nav>
-      <button className="exit" onClick={logout} disabled={busy}><LogOut/>Đăng xuất</button>
-    </div>
-    <main>
-      <div className="line"><div><small>VENDORCHECK / QUẢN TRỊ</small><h1>{tabs[tab]}</h1></div>
+  const items=tabs.map((name,index)=>({name,icon:icons[index],go:()=>navigate(index),quick:[0,1,2,4].includes(index),
+    group:index===0?'Quản trị':index===3?'Theo dõi':index===7?'Nghiệp vụ':undefined}))
+  return <Shell account={account} busy={busy} items={items} current={tabs[tab]} logout={logout}>
+      <div className="line"><div><small>QUẢN TRỊ HỆ THỐNG</small><h1>{tabs[tab]}</h1></div>
       {scope && data?.companies.length?<label className="picker">Doanh nghiệp
         <select value={selected} disabled={busy} onChange={e=>navigate(tab,e.target.value)}>
           {data.companies.map(c=><option key={c.tenantId} value={c.tenantId}>{c.name} · {c.tenantId.slice(0,8)}</option>)}
@@ -177,7 +171,7 @@ export function Admin({logout,userId}:{logout:()=>void,userId:string}){
           </form></article>
           <article><h2>Quyền sử dụng</h2><p>Hết hạn sau 23:59 ngày đã chọn, theo giờ Việt Nam. Đổi hạn hoặc khóa sẽ kết thúc các phiên đang mở.</p>
           {!data.companies.length?<p className="empty">Tạo doanh nghiệp đầu tiên để bắt đầu cấp tài khoản.</p>:
-          <div className="scroll"><table><thead><tr><th>Doanh nghiệp</th><th>Trạng thái</th><th>Hạn sử dụng</th><th>Thao tác</th></tr></thead>
+          <div className="scroll"><table className="company-table"><thead><tr><th>Doanh nghiệp</th><th>Trạng thái</th><th>Hạn sử dụng</th><th>Thao tác</th></tr></thead>
           <tbody>{data.companies.map(c=>{
             const url='admin/companies/'+c.tenantId+'/access'
             return <tr key={c.tenantId}><td><strong>{c.name}</strong><div>{c.plan} · {c.tenantId.slice(0,8)}</div></td>
@@ -314,6 +308,5 @@ export function Admin({logout,userId}:{logout:()=>void,userId:string}){
           </div>)}
         </article>}
       </fieldset>}
-    </main>
-  </div>
+  </Shell>
 }

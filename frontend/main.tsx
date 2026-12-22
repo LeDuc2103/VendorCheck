@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import React, {useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Layers,Download,FileSpreadsheet,ArrowRight,LogOut,FlaskConical,RotateCcw,Search,UploadCloud,TriangleAlert} from 'lucide-react'
+import {LayoutDashboard,FileInput,ChartPie,ListChecks,History,ChartColumn,FileSignature,ClipboardCheck,Wallet,Download,FileSpreadsheet,ArrowRight,FlaskConical,RotateCcw,Search,UploadCloud,TriangleAlert} from 'lucide-react'
 import {summarize,filterRows,compare,entries,extraText,samples,statuses,suggest,type Sheet,type Result} from './check.ts'
 import './style.css'
 import {Contracts,PriceNotice,PriceReview} from './Contracts.tsx'
@@ -17,7 +17,12 @@ import {RunList} from './RunList.tsx'
 import {request,fromHistory,type Catalog,type RunDetail,type Review} from './api.ts'
 import {AuthGate, type Account} from './Auth.tsx'
 
+import {Shell,type Destination} from './Shell.tsx'
+import {Overview} from './Overview.tsx'
+import './workspace.css'
+
 const labels=['Bảng công nhà máy','Bảng kê nhà thầu']
+const emptyId='00000000-0000-0000-0000-000000000000'
 const fmt=(n?:number|null)=>n==null?'—':n.toLocaleString('vi-VN')
 type Source={sheet:Sheet,map:number[]}
 function source(sheet:Sheet,index:number){return {sheet,map:suggest(sheet,index?'vendor':'factory')}}
@@ -32,7 +37,8 @@ function App({account,logout}:{account:Account,logout:()=>void}){
   const [version,setVersion]=useState(0)
   const threshold=useCostThreshold()
   const prepare=account.workRole==='Owner'||account.workRole==='Reconciler'
-  const [section,setSection]=useState<'work'|'history'|'costs'|'contracts'|'approval'|'payables'>(prepare?'work':'approval')
+  const [section,setSection]=useState<'home'|'work'|'history'|'costs'|'contracts'|'approval'|'payables'>('home')
+  const [loaded,setLoaded]=useState(false)
   const [runId,setRunId]=useState('')
   const [approvalId,setApprovalId]=useState('')
   const [payableId,setPayableId]=useState('')
@@ -46,13 +52,18 @@ function App({account,logout}:{account:Account,logout:()=>void}){
     void task(async()=>{await refresh();setPayableId(id);setSection('payables')})
   }
   const [fromArchive,setFromArchive]=useState(false)
-  async function refresh(){setCatalog(await request<Catalog>('reconciliations'))}
+  async function refresh(){
+    setCatalog(await request<Catalog>('reconciliations'))
+    setLoaded(true)
+  }
   React.useEffect(()=>{void task(refresh)},[])
   const [expanded,setExpanded]=useState('')
   const [files,setFiles]=useState<(Source|null)[]>([null,null])
   const [result,setResult]=useState<Result[]>([])
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
+  const errorBox=React.useRef<HTMLElement>(null)
+  React.useEffect(()=>{if(error)errorBox.current?.focus()},[error])
   const [search,setSearch]=useState('')
   const [filter,setFilter]=useState(-1)
   const [page,setPage]=useState(0)
@@ -94,15 +105,17 @@ function App({account,logout}:{account:Account,logout:()=>void}){
         await request('auth/me')
       }else{
         if(!vendorId || !period) throw Error('Chọn nhà thầu và kỳ đối soát trước khi lưu.')
-        const expected=contract?.contractId??'00000000-0000-0000-0000-000000000000'
-        const saved=await request<{runId:string,version:number,review:Review|null}>('reconciliations?vendorId='+vendorId+
-          '&month='+period+'-01&expectedContractId='+expected,{factory:compactRows(factory),vendor:compactRows(items)},{compress:true})
+        const query=new URLSearchParams({vendorId,month:period+'-01',expectedContractId:contract?.contractId??emptyId,
+          expectedLatestRunId:current?.runId??emptyId})
+        const saved=await request<{runId:string,version:number,review:Review|null}>('reconciliations?'+query,
+          {factory:compactRows(factory),vendor:compactRows(items)},{compress:true})
         setVersion(saved.version);setReview(saved.review);setRunId(saved.runId)
       }
       setResult(compare(factory,items));setView(1)
     })
   }
   function loadRun(run:RunRef){
+    if(!canDiscard())return
     void task(async()=>{
       const detail=await request<RunDetail>('reconciliations/'+run.runId+'?includeContract=true')
       reset([null,null]);setFromArchive(true);setVersion(run.version);setRunId(run.runId)
@@ -125,50 +138,65 @@ function App({account,logout}:{account:Account,logout:()=>void}){
         rows===result?'VendorCheck.xlsx':'VendorCheck-loc.xlsx')
     })
   }
+  const demoFiles=files.some(f=>f && samples.includes(f.sheet))
+  const hasDraft=!demoFiles&&!version&&files.some(Boolean)
+  function canDiscard(){
+    return !hasDraft||window.confirm('Tệp vừa chọn chưa được lưu. Bạn muốn bỏ tệp và cách ghép cột hiện tại để tiếp tục?')
+  }
+  React.useEffect(()=>{
+    if(!hasDraft)return
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true}
+    window.addEventListener('beforeunload',warn)
+    return ()=>window.removeEventListener('beforeunload',warn)
+  },[hasDraft])
   function demo(){
+    if(!canDiscard())return
     setVendorId('');setVendor('Nhà thầu mẫu');setPeriod('2026-12');run(samples.map(source),true)
   }
-  const demoFiles=files.some(f=>f && samples.includes(f.sheet))
   const periodCheck=React.useMemo(
     ()=>demoFiles?{warnings:[],suggestedPeriod:null,detected:[[],[]] as [string[],string[]]}
       :checkPeriod({period,files:files.map(f=>f?.sheet??null),contracts:catalog.contracts,vendorId,existingRun:current}),
     [demoFiles,period,files,catalog.contracts,vendorId,current]
   )
-  const payloadStatus=React.useMemo(()=>{
+  const validation=React.useMemo(()=>{
     if(demoFiles || !ready) return null
     try{
       const [factory,items]=files.map(f=>entries(f!.sheet,f!.map))
-      return inspectPayload(factory,items)
-    }catch{return null}
+      return {payload:inspectPayload(factory,items)}
+    }catch(e){return {invalid:e instanceof Error?e.message:'Kiểm tra cột và dữ liệu trong hai bảng.'}}
   },[demoFiles,ready,files])
-  const payloadBlocked=payloadStatus?.level==='blocked'
+  const payloadStatus=validation?.payload
+  const payloadBlocked=payloadStatus?.level==='blocked'||!!validation?.invalid
+  const workNames=['Nhập dữ liệu','Kết quả','Chi tiết']
+  const names={home:'Tổng quan',history:'Lịch sử',approval:'Phê duyệt',payables:'Công nợ',costs:'Chi phí',contracts:'Hợp đồng',work:workNames[view]}
+  function navigate(key:'home'|'history'|'costs'|'contracts'){
+    void task(async()=>{await refresh();setSection(key)})
+  }
+  function input(){
+    if(fromArchive||demoFiles){reset([null,null]);setVendorId('');setVendor('');setPeriod('')}
+    setSection('work');setView(0);void task(refresh)
+  }
+  const items:Destination[]=[{name:names.home,icon:LayoutDashboard,group:'Không gian làm việc',quick:true,go:()=>navigate('home')}]
+  if(prepare)items.push({name:workNames[0],icon:FileInput,quick:true,go:input})
+  if(result.length){
+    for(const index of [1,2])items.push({name:workNames[index],icon:index===1?ChartPie:ListChecks,go:()=>{setSection('work');setView(index)}})
+  }
+  items.push({name:names.approval,icon:ClipboardCheck,quick:true,go:()=>showApproval(runId)},
+    {name:names.payables,icon:Wallet,quick:true,go:()=>showPayable()},
+    {name:names.history,icon:History,group:'Tra cứu',quick:!prepare,go:()=>navigate('history')},
+    {name:names.costs,icon:ChartColumn,go:()=>navigate('costs')})
+  if(account.workRole==='Owner')items.push({name:names.contracts,icon:FileSignature,go:()=>navigate('contracts')})
   const titles=['Đối soát chi phí lao động','Tổng quan kỳ đối soát','Chi tiết theo nhân viên']
-  return <>
-    <header><div className="bar"><div className="brand"><Layers/>VendorCheck</div>
-      <nav>{['Nhập dữ liệu','Tổng quan','Chi tiết'].map((name,i)=>
-        (prepare||i>0)&&<button key={name} aria-current={section==='work'&&i===view?'page':undefined} disabled={busy||(i>0&&!result.length)} onClick={()=>{
-          if(i===0 && fromArchive){reset([null,null]);setVendor('');setPeriod('')}
-          if(i===0)void task(refresh)
-          setSection('work');setView(i)
-        }}>{name}</button>)}
-        {(['history','costs','contracts'] as const).map(key=>(key!=='contracts'||account.workRole==='Owner')&&
-          <button key={key} disabled={busy} aria-current={section===key?'page':undefined}
-            onClick={()=>void task(async()=>{await refresh();setSection(key)})}>{key==='history'?'Lịch sử':key==='contracts'?'Hợp đồng':'Chi phí'}</button>)}
-        <button disabled={busy} aria-current={section==='approval'?'page':undefined}
-          onClick={()=>showApproval(runId)}>Phê duyệt</button>
-        <button disabled={busy} aria-current={section==='payables'?'page':undefined}
-          onClick={()=>showPayable('')}>Công nợ</button></nav>
-      <div className="account">
-        <span title={account.email}>{account.company}</span>
-        <button type="button" onClick={logout} disabled={busy}><LogOut/>Đăng xuất</button>
-      </div></div></header>
-    <main>
-      {account.accessUntil&&<p className={account.daysLeft!==null&&account.daysLeft<=7?'expiry'+(account.daysLeft<=3?' urgent':''):''} role="status" style={{marginBottom:16}}>
+  return <Shell account={account} logout={()=>{if(canDiscard())logout()}} busy={busy} items={items} current={names[section]}>
+      {account.accessUntil&&account.daysLeft!=null&&account.daysLeft<=7&&<p className={account.daysLeft!==null&&account.daysLeft<=7?'expiry'+(account.daysLeft<=3?' urgent':''):''} role="status" style={{marginBottom:16}}>
         {account.company} · {roleNames[account.workRole]} · Gói {account.plan} · Dùng đến hết ngày {account.accessUntil.split('-').reverse().join('/')} (giờ Việt Nam)
         {account.daysLeft!==null&&account.daysLeft<=7&&<strong>{account.daysLeft===0?'Hết hạn hôm nay':'Còn '+account.daysLeft+' ngày'} · Liên hệ quản trị viên để gia hạn.</strong>}
       </p>}
-      {error&&<aside role="alert">{error}</aside>}
-      {section==='payables'?<Payables account={account} initialRunId={payableId} disabled={busy}
+      {error&&<aside role="alert" tabIndex={-1} ref={errorBox}>{error}</aside>}
+      {section==='home'?loaded?<Overview catalog={catalog} role={account.workRole} disabled={busy} refresh={()=>void task(refresh)}
+        upload={prepare?input:undefined} approve={showApproval} payable={showPayable} history={()=>navigate('history')}/>:
+        <article className="home-empty" role="status">{busy?'Đang tải tổng quan…':<button onClick={()=>void task(refresh)}>Tải lại tổng quan</button>}</article>
+      :section==='payables'?<Payables account={account} initialRunId={payableId} disabled={busy}
         task={task} refreshCatalog={refresh} openRun={loadRun} openApproval={showApproval}/>:
       section==='approval'?<Approvals key={approvalId} account={account} runs={catalog.runs} initialId={approvalId}
         task={task} refresh={refresh} disabled={busy} open={loadRun} openPayable={showPayable}/>:section==='contracts'?<>
@@ -242,9 +270,10 @@ function App({account,logout}:{account:Account,logout:()=>void}){
             </select></label>)}</div>}
         </article>
       })}</div>
+      {validation?.invalid&&<aside role="alert" className="upload-error">{validation.invalid}</aside>}
       <section className="actions"><p>Sheet đầu tiên · Tiêu đề dòng 1 · Mỗi mã một dòng tổng hợp</p>
-        <div className="buttons"><button disabled={busy} onClick={()=>{setVendorId('');setVendor('');setPeriod('');reset([null,null])}}><RotateCcw/>Làm mới</button>
-        <button className="primary" disabled={busy||!ready||locked||payloadBlocked} onClick={()=>run(files,demoFiles)}>{busy?'Đang xử lý…':demoFiles?'Đối soát mẫu':'Đối soát và lưu'}<ArrowRight/></button></div>
+        <div className="buttons"><button disabled={busy} onClick={()=>{if(!canDiscard())return;setVendorId('');setVendor('');setPeriod('');reset([null,null])}}><RotateCcw/>Làm mới</button>
+        <button className="primary" disabled={busy||!ready||locked||payloadBlocked||(!demoFiles&&(!vendorId||!period))} onClick={()=>run(files,demoFiles)}>{busy?'Đang xử lý…':demoFiles?'Đối soát mẫu':'Đối soát và lưu'}<ArrowRight/></button></div>
       </section>
       <article className="guide"><h2>Chuẩn bị bảng dữ liệu</h2>
         <p>1. Dùng cùng mã nhân viên ở cả hai file. Lưu mã dạng văn bản để giữ số 0 đầu.</p>
@@ -280,7 +309,7 @@ function App({account,logout}:{account:Account,logout:()=>void}){
           <option value={-1}>Tất cả trạng thái</option><option value={-2}>Cần xác minh</option>{statuses.map((s,k)=><option key={s} value={k}>{s}</option>)}</select>
           <button disabled={busy||!shown.length} onClick={()=>download(shown)}><Download/>Xuất {shown.length} mã đang lọc</button></div>
           <p className="hint">{shown.length?'Chọn mã nhân viên để xem từng dòng Excel.':'Không có mã phù hợp với bộ lọc.'}</p>
-          <div className="scroll"><table><thead><tr>{['Mã nhân viên','Trạng thái','Giờ công / kê','OT công / kê','Tiền công','Tiền kê','Lệch (đ)','Dòng công / kê'].map(v=><th key={v}>{v}</th>)}</tr></thead>
+          <div className="scroll" role="region" aria-label="Chi tiết theo nhân viên" tabIndex={0}><table><thead><tr>{['Mã nhân viên','Trạng thái','Giờ công / kê','OT công / kê','Tiền công','Tiền kê','Lệch (đ)','Dòng công / kê'].map(v=><th key={v}>{v}</th>)}</tr></thead>
           <tbody>{shown.slice(page*50,page*50+50).map(({id,x,y,status,a,b,delta,reason})=>
             <React.Fragment key={id}><tr><td><button className="link" aria-expanded={expanded===id} onClick={()=>setExpanded(expanded===id?'':id)}>{id} {expanded===id?'−':'+'}</button></td><td><em className={status?'warn':'ok'}>{statuses[status]}</em>{reason&&<div>{reason}</div>}</td>
             <td>{fmt(x?.hours)} / {fmt(y?.hours)}</td><td>{fmt(x?.ot)} / {fmt(y?.ot)}</td>
@@ -295,8 +324,8 @@ function App({account,logout}:{account:Account,logout:()=>void}){
           {pages>1&&<><button disabled={!page} onClick={()=>setPage(page-1)}>Trước</button><button disabled={page+1>=pages} onClick={()=>setPage(page+1)}>Sau</button></>}</div>
         </article>
       </>}</>}
-    </main></>
+  </Shell>
 }
 createRoot(document.getElementById('root')!).render(
-  <AuthGate>{(account,logout)=>account.role==='Admin'?<Admin logout={logout} userId={account.userId}/>:<App account={account} logout={logout}/>}</AuthGate>
+  <AuthGate>{(account,logout)=>account.role==='Admin'?<Admin logout={logout} account={account}/>:<App account={account} logout={logout}/>}</AuthGate>
 )

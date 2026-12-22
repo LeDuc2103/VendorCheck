@@ -8,7 +8,7 @@ import {createServer} from 'vite'
 const powerShell = ['-NoProfile','-NonInteractive','-File']
 const origin = 'https://127.0.0.1:5187'
 const backend = 'https://127.0.0.1:5189'
-const staticPath = /^\/(?:index\.html|@vite\/(?:client|env)|frontend\/[\w-]+\.(?:tsx?|css)|node_modules\/(?:vite\/dist\/client\/(?:env|client)\.mjs|\.vite\/deps\/[\w.-]+\.js(?:\.map)?))?$/
+const staticPath = /^\/(?:index\.html|@vite\/(?:client|env)|frontend\/vendorcheck\.svg|frontend\/[\w-]+\.(?:tsx?|css)|node_modules\/(?:vite\/dist\/client\/(?:env|client)\.mjs|\.vite\/deps\/[\w.-]+\.js(?:\.map)?))?$/
 
 function developmentTls() {
   const passphrase = randomBytes(32).toString('hex')

@@ -13,8 +13,8 @@ export type Review={contract:Contract,expected:string|null,requested:string|null
 export type RunDetail={rows:SavedRow[],review:Review|null,events:ApprovalEntry[],payable?:PayableItem|null,payments?:PaymentTranche[]}
 export type Run={state:ApprovalState,contractId?:string|null,runId:string, createdAt:string, vendorId:string, vendor:string, code:string, month:string, version:number,
   matched:number, changed:number, duplicate:number, missingFactory:number, missingVendor:number, net:string|null,
-  payableTotal?:string|null, payablePaid?:string|null, dueDate?:string|null}
-export type Catalog={vendors:Vendor[],runs:Run[],contracts?:Contract[]}
+  payableTotal?:string|null, payablePaid?:string|null, dueDate?:string|null,preparedByMe?:boolean,hasPendingReversal?:boolean}
+export type Catalog={vendors:Vendor[],runs:Run[],contracts?:Contract[],today?:string}
 export type SavedRow=HoursAndRates & {workerCode:string,source:string,rowNumber:number,hours:number,ot:number,amount:number|null}
 
 export function fromHistory(rows:SavedRow[]){
@@ -37,8 +37,13 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
       body=JSON.stringify(data)
     }
   }
+  const savingRun=!!data&&path.startsWith('reconciliations?')
+  function interrupted(error:unknown):never{
+    if(savingRun)throw Error('Chưa nhận được kết quả lưu. Hãy kiểm tra Lịch sử trước khi thử lại để tránh tạo trùng phiên.')
+    throw error
+  }
   const result=await fetch('/api/v1/'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',
-    headers,body,signal:AbortSignal.timeout(60000)})
+    headers,body,signal:AbortSignal.timeout(60000)}).catch(interrupted)
   if(!result.ok){
     if(result.status===401) window.dispatchEvent(new Event('focus'))
     const errors:Record<number,string>={400:'Vui lòng kiểm tra lại dữ liệu đã nhập.',401:'Phiên đã kết thúc. Hãy đăng nhập lại.',
@@ -76,6 +81,7 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
     }
     if(result.status===409 && path.startsWith('reconciliations?')){
       const conflict=await result.json().catch(()=>null)
+      if(conflict?.code==='latest_changed')throw Error('Kỳ này đã có phiên mới. Kiểm tra Lịch sử, sau đó mở lại Nhập dữ liệu nếu cần lập phiên tiếp theo.')
       if(conflict?.code==='period_locked') throw Error(conflict.state==='Confirmed'?
         'Kỳ đã xác nhận. Hãy yêu cầu trả về trong mục Phê duyệt trước khi lập phiên mới.':
         'Kỳ đã khóa sau khi duyệt. Xem trạng thái trong mục Phê duyệt.')
@@ -85,5 +91,5 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
     if(path.endsWith('/purge') && result.status===403) throw Error('Mã xác thực không hợp lệ hoặc đã được dùng. Hãy đợi mã mới.')
     throw Error(errors[result.status]??'Chưa hoàn tất. Kiểm tra kết nối và lịch sử trước khi thử lại.')
   }
-  return await result.json()
+  return await result.json().catch(interrupted)
 }

@@ -1,0 +1,177 @@
+import {test} from 'node:test'
+import ExcelJS from 'exceljs'
+import {browserServer,checkBrowser} from './browser.mjs'
+import {fixture} from './workspace.fixture.mjs'
+
+async function scenario(sheet){
+  const role=new URLSearchParams(location.search).get('role')
+  const q=selector=>document.querySelector(selector)
+  const click=(container,label)=>{
+    const target=[...document.querySelectorAll(container+' button:not(:disabled)')].find(el=>
+      el.getClientRects().length&&el.textContent.trim()===label)
+    if(!target)throw Error('Missing button '+label)
+    target.click()
+  }
+  async function wait(check,label){
+    for(let i=0;i<120;i++){
+      if(check())return
+      await new Promise(resolve=>setTimeout(resolve,10))
+    }
+    throw Error('Timed out on '+label+' (current '+q('.desktop-rail [aria-current]')?.textContent+', dialog '+!!q('dialog')+', busy '+!!q('.desktop-rail button:disabled')+')')
+  }
+  const issues=[]
+  function viewport(w,h){
+    frameElement.width=w
+    frameElement.height=h
+    if(innerWidth!==w)throw Error('Viewport '+innerWidth+' instead of '+w)
+  }
+  function layouts(page){
+    if(!q('footer')?.textContent.includes('LÊ VĂN TÚC'))throw Error(page+' footer')
+    for(const [w,h] of [[320,640],[360,800],[375,812],[390,844],[430,932],[667,375],[760,960],
+      [768,1024],[820,1180],[1024,768],[1100,900],[1180,820],[1280,720],[1440,960],[1920,1080]]){
+      viewport(w,h)
+      const root=document.documentElement
+      if(root.scrollWidth>root.clientWidth+1){
+        const culprit=[...document.querySelectorAll('main *')].find(el=>el.getBoundingClientRect().right>root.clientWidth+2&&!el.closest('.scroll,.payable-table-wrap'))
+        issues.push(page+' '+w+' overflow '+(root.scrollWidth-root.clientWidth)+' '+culprit?.tagName+'.'+culprit?.className)
+      }
+      if(role!=='guest'&&w<=760){
+        const nav=q('.mobile-nav').getBoundingClientRect()
+        if(nav.height<44||Math.abs(nav.bottom-h)>1)issues.push(page+' mobile navigation '+w)
+      }
+      if(role!=='guest'&&w>760&&!q('.desktop-rail').offsetWidth)issues.push(page+' sidebar '+w)
+    }
+    viewport(375,812)
+  }
+  async function visit(name){
+    q('.mobile-menu').click()
+    await wait(()=>q('dialog[open]'),'open menu')
+    if(!q('dialog .rail-account')?.textContent.includes('@example.invalid'))throw Error('Account in menu')
+    click('dialog',name)
+    await wait(()=>!q('dialog')&&q('.desktop-rail [aria-current]')?.textContent===name&&!q('.desktop-rail button:disabled'),name)
+    await new Promise(resolve=>setTimeout(resolve,40))
+    layouts(name)
+  }
+  await wait(()=>q('footer')&&!q('.desktop-rail button:disabled'),'start')
+  await wait(()=>document.images.length&&[...document.images].every(i=>i.complete&&i.naturalWidth>0),'brand image')
+  if(role==='guest'){
+    layouts('login')
+    if(!q('input[autocomplete=username]')||!q('input[autocomplete=current-password]'))throw Error('Login')
+    const form=q('.auth form')
+    form.elements.email.value='demo@example.invalid'
+    form.elements.password.value='temporary-example'
+    click('form','Đăng nhập')
+    await wait(()=>form.elements.newPassword,'first sign-in')
+    layouts('Đặt mật khẩu')
+    form.elements.newPassword.value=form.elements.confirm.value='new-password-example'
+    click('form','Tiếp tục')
+    await wait(()=>q('.otp-methods button'),'OTP methods')
+    layouts('Chọn kênh')
+    q('.otp-methods button').click()
+    await wait(()=>q('input[autocomplete=one-time-code]'),'code entry')
+    layouts('Nhập mã')
+    click('form','Quay lại đăng nhập')
+    await wait(()=>!form.elements.code&&!form.elements.newPassword,'cancel OTP')
+  }else if(role==='Admin'){
+    layouts('Doanh nghiệp')
+    for(const name of ['Tài khoản','Nhà thầu','Đối soát','Nhật ký','Gói dịch vụ','Lưu trữ','Chi phí','Hợp đồng','Công nợ'])await visit(name)
+    if(!q('.payable-detail')||q('.reminder-settings')||q('.payable-forms'))throw Error('Admin permissions')
+  }else{
+    await wait(()=>q('.home-metrics'),'overview')
+    layouts('Tổng quan')
+    const preparing=role==='Owner'||role==='Reconciler'
+    const nav=q('.desktop-rail').textContent
+    if(nav.includes('Nhập dữ liệu')!==preparing||nav.includes('Hợp đồng')!==(role==='Owner'))throw Error('Role menu')
+    if(role==='Reconciler'){
+      if(q('.balance')||q('.row-money'))throw Error('Reconciliation summary')
+      click('.mobile-nav','Nhập dữ liệu')
+      await wait(()=>q('.upload')&&!q('.desktop-rail button:disabled'),'input')
+      layouts('Nhập dữ liệu')
+      click('main','Thử dữ liệu mẫu')
+      await wait(()=>q('.overview'),'demo')
+      layouts('Kết quả')
+      await visit('Chi tiết')
+      await visit('Nhập dữ liệu')
+      if(q('.meta select').disabled||q('.meta input').value||q('.mapping'))throw Error('Demo files mixed with actual input')
+      const bytes=Uint8Array.from(atob(sheet),c=>c.charCodeAt(0))
+      for(const [index,input] of document.querySelectorAll('.upload input').entries()){
+        const files=new DataTransfer()
+        files.items.add(new File([bytes],'sheet-'+index+'.xlsx'))
+        input.files=files.files
+        input.dispatchEvent(new Event('change',{bubbles:true}))
+        await wait(()=>document.querySelectorAll('.mapping').length===index+1&&!input.disabled,'read Excel '+index)
+      }
+      layouts('Ghép cột')
+      if(!q('.actions .primary').disabled)throw Error('Missing vendor and period')
+      const vendor=q('.meta select'),month=q('.meta input')
+      vendor.selectedIndex=1
+      vendor.dispatchEvent(new Event('change',{bubbles:true}))
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(month,'2026-12')
+      month.dispatchEvent(new Event('input',{bubbles:true}))
+      await wait(()=>!q('.actions .primary').disabled,'valid Excel')
+      const column=q('.mapping select')
+      column.value='1'
+      column.dispatchEvent(new Event('change',{bubbles:true}))
+      await wait(()=>q('.upload-error')&&q('.actions .primary').disabled,'duplicate column')
+      let asked=false
+      window.confirm=()=>{asked=true;return false}
+      click('.actions','Làm mới')
+      if(!asked||!q('.mapping')||window.writes.length)throw Error('Discarded a draft')
+      window.confirm=()=>true
+      column.value='0'
+      column.dispatchEvent(new Event('change',{bubbles:true}))
+      await wait(()=>!q('.actions .primary').disabled,'corrected column')
+      click('.actions','Đối soát và lưu')
+      await wait(()=>q('main aside[role=alert]')?.textContent.includes('Chưa nhận được kết quả lưu'),'lost save reply')
+      click('.actions','Đối soát và lưu')
+      await wait(()=>q('main aside[role=alert]')?.textContent.includes('đã có phiên mới'),'conflicting save')
+      if(window.writes.length!==2||window.writes.some(r=>r.expected!=='00000000-0000-0000-0000-000000000000')||
+        !q('.mapping'))throw Error('Unexpected retry')
+      click('.actions','Làm mới')
+      await wait(()=>!q('.mapping'),'discard draft')
+    }else{
+      const filter=role==='Accountant'?'Chưa đặt hạn':'Chờ bạn duyệt'
+      const metric=[...document.querySelectorAll('.home-metrics button')].find(b=>b.textContent.includes(filter))
+      if(!metric||metric.querySelector('strong').textContent!=='1')throw Error(filter)
+      metric.click()
+      await wait(()=>document.querySelectorAll('.work-row').length===1,'filter')
+      q('.work-row').click()
+      if(role==='Accountant'){
+        await wait(()=>q('.payable-detail input[name=dueDate]'),'missing deadline')
+        if(!q('.payable-detail h2').textContent.includes('NT-05'))throw Error('Wrong payable')
+        layouts('Chi tiết công nợ')
+      }else{
+        await wait(()=>q('.deadline-warning'),'approval warning')
+        if(!q('.approval-panel h2').textContent.includes('NT-01'))throw Error('Wrong approval')
+        layouts('Duyệt')
+        let message=''
+        window.confirm=s=>{message=s;return false}
+        click('.approval-panel','Duyệt và khóa kỳ')
+        if(!message.includes('không được nhắc qua email')||window.writes.length)throw Error('Cancel approval')
+        window.confirm=()=>true
+        click('.approval-panel','Duyệt và khóa kỳ')
+        await wait(()=>window.writes.length===1&&!q('.desktop-rail button:disabled'),'approve')
+        if(window.writes[0].data.action!=='approve'||window.writes[0].data.dueDate)throw Error('Optional due date')
+      }
+    }
+    await visit('Lịch sử')
+    await visit('Chi phí')
+    if(role==='Owner')await visit('Hợp đồng')
+    await visit('Công nợ')
+    if(!!q('.reminder-settings')!==(role!=='Reconciler'))throw Error('Reminder permissions')
+    await visit('Phê duyệt')
+  }
+  if(issues.length)throw Error(issues.slice(0,12).join(' / '))
+}
+
+test('giao diện VendorCheck theo vai trò tại 15 kích thước',async t=>{
+  const book=new ExcelJS.Workbook()
+  book.addWorksheet('Demo').addRows([['Mã nhân viên','Giờ thường','Giờ tăng ca'],['NV01',160,8]])
+  const sheet=(await book.xlsx.writeBuffer()).toString('base64')
+  const script='('+fixture.toString()+')();('+scenario.toString()+')('+JSON.stringify(sheet)+').then(()=>parent.document.body.dataset.test="passed",e=>parent.document.body.dataset.test=e.message)'
+  const server=await browserServer(script)
+  t.after(server.close)
+  for(const role of ['guest','Owner','Reconciler','Accountant','Manager','Admin']){
+    await t.test(role,()=>checkBrowser(server,'width=390&height=844&long=1&role='+role,'1440,960'))
+  }
+})

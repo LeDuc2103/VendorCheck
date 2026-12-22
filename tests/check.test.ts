@@ -1,4 +1,6 @@
 import {actionsFor,latestRuns,settlement,type ReviewInfo} from '../frontend/approval.ts'
+import {overview} from '../frontend/overview.ts'
+import type {Run} from '../frontend/api.ts'
 import {costSeries,parseThreshold,type Cost} from '../frontend/costs.ts'
 import {analyzePayables,canApproveReversal,classifyPayable,dueLabel,filterPayables,parsePaymentAmount,paymentReferenceError,selectedPayable,type PayableItem,type PaymentTranche} from '../frontend/payables.ts'
 import {compareVersions} from '../frontend/versions.ts'
@@ -9,6 +11,47 @@ import assert from 'node:assert/strict'
 import {summarize,filterRows,samples,entries,compare,suggest,fields} from '../frontend/check.ts'
 import {read,workbook,report} from '../frontend/excel.ts'
 import {checkPeriod,compactRows,encodeUploadBody,extractPeriodsFromText,inspectPayload,CLOUD_SAFE_WIRE_LIMIT,MAX_DECOMPRESSED_LIMIT} from '../frontend/preflight.ts'
+
+const period:Run={runId:'a',vendorId:'a',code:'A',vendor:'A',month:'2026-12-01',version:1,createdAt:'2026-12-30',
+  state:'Approved',payableTotal:'9007199254740993000001',payablePaid:'99',dueDate:null,
+  matched:1,changed:0,missingFactory:0,missingVendor:0,duplicate:0,net:'0'}
+
+test('tổng quan chỉ dùng phiên cuối, số dư chính xác và ngày Việt Nam qua năm mới',()=>{
+  const runs:Run[]=[period,{...period,version:2,dueDate:'2026-12-29'},
+    ...[null,'2026-12-30','2027-01-06','2027-01-07'].map((dueDate,i)=>({...period,runId:String(i),vendorId:String(i),dueDate})),
+    {...period,vendorId:'paid',runId:'paid',state:'Paid',payablePaid:period.payableTotal}]
+  const home=overview(runs,'Accountant','2026-12-30')
+  assert.equal(home.latest.length,6)
+  assert.equal(home.count('open'),5)
+  assert.equal(home.count('undated'),1)
+  assert.equal(home.count('overdue'),1)
+  assert.equal(home.count('soon'),2)
+  assert.equal(home.rows[0].focus,'overdue')
+  assert.equal(home.outstanding,5n*(9007199254740993000001n-99n))
+  assert.equal(home.rows.find(r=>r.run.runId==='1')?.reason,'Đến hạn hôm nay')
+  const updated=overview([{...period,dueDate:'2027-01-01'}],'Owner','2026-12-30')
+  assert.equal(updated.count('undated'),0)
+  assert.equal(updated.count('soon'),1)
+})
+
+test('việc ưu tiên bỏ qua kỳ tự lập khi duyệt và giữ yêu cầu đảo trên kỳ đã trả',()=>{
+  const runs:Run[]=[{...period,state:'Confirmed',preparedByMe:true},
+    {...period,runId:'b',vendorId:'b',state:'Confirmed',preparedByMe:false},
+    {...period,runId:'c',vendorId:'c',state:'Paid',payablePaid:period.payableTotal,hasPendingReversal:true},
+    {...period,runId:'d',vendorId:'d',state:'Returned'}]
+  for(const role of ['Owner','Manager'] as const){
+    const home=overview(runs,role,'2026-12-30')
+    assert.deepEqual(home.rows.filter(r=>r.tags.includes('approve')).map(r=>r.run.runId),['b'])
+    assert.equal(home.count('reversal'),1)
+    assert.equal(home.count('open'),0)
+    assert.equal(home.rows[0].destination,'payable')
+  }
+  const staff=overview(runs,'Reconciler','2026-12-30')
+  assert.equal(staff.count('priority'),1)
+  assert.equal(staff.rows[0].focus,'returned')
+  assert.equal(staff.count('approve'),0)
+  assert.equal(overview([],'Owner','2026-12-30').count('priority'),0)
+})
 
 test('chỉ hiện thao tác đúng vai trò và phiên mới nhất, tiền nguyên chính xác',()=>{
   const previous={vendorId:'v',month:'2026-12',version:4}

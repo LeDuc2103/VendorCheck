@@ -32,6 +32,19 @@ Chọn gói khi tạo doanh nghiệp hoặc vào **Gói dịch vụ** để đ�
 - Bản sao cũ có thể chứa dữ liệu đã xóa đến lần dọn sau khi sao lưu thành công. Tối đa 14 bản tự động và 5 bản thủ công, dọn bản từ 30 ngày. Nếu ngừng chạy hoặc gặp lỗi, bản cũ còn lại. Trước khi đưa bản phục hồi vào sử dụng phải áp dụng lại các quyết định xóa phát sinh sau mốc sao lưu. Tệp đã tải về bên ngoài ứng dụng do khách quản lý.
 - Chốt chính sách với khách trước khi nhận dữ liệu thật. Mốc 90 ngày là lựa chọn vận hành của VendorCheck.
 
+## Nghiệm thu tổng quan và giao diện
+
+1. Dùng doanh nghiệp thử với người lập và người duyệt riêng. Sau đăng nhập, kiểm tra [các nhóm việc theo vai trò](../README.md#tổng-quan-công-việc). Danh mục `GET /api/v1/reconciliations` trả ngày Việt Nam `today`, cờ người xem từng lập hoặc xác nhận `preparedByMe` và yêu cầu đảo đang chờ `hasPendingReversal`. Máy chủ vẫn kiểm tra quyền khi ghi. Phase 6 dùng lược đồ hiện có.
+2. Xác nhận một kỳ và mở lại bằng tài khoản đủ quyền duyệt. Để trống hạn, thử hủy ở hộp xác nhận rồi kiểm tra kỳ vẫn chờ duyệt. Duyệt lại và tiếp tục khi đã đọc cảnh báo. Đăng nhập bằng Kế toán, chọn **Chưa đặt hạn** và so mã nhà thầu, kỳ, phiên, số dư. Đặt hạn hôm nay, quay về **Tổng quan** và kiểm tra kỳ đã chuyển nhóm. Sau khi trả đủ, kỳ phải rời nhóm còn dư. **Tải lại** để xem thay đổi của người khác.
+3. Khi nhập hai bảng, thử chọn trùng cột. Nút lưu chỉ mở khi có nhà thầu, tháng, hai bảng hợp lệ và kỳ được phép lập phiên. Nếu đang có tệp chưa lưu, thử **Làm mới** rồi hủy để kiểm tra tệp và cách ghép cột vẫn còn. Tệp nháp chỉ tồn tại trong bộ nhớ của trang. Trình duyệt có thể bỏ qua cảnh báo khi đóng ứng dụng trên điện thoại.
+4. Sau khi build, chạy `node --test tests/workspace.browser.mjs tests/reminders.browser.mjs`. Đo chiều rộng vùng hiển thị từ 320 đến 1920 px. Trang cần đọc được mà không kéo ngang. Bảng đối chiếu nhiều cột có thể cuộn trong vùng riêng theo [hướng dẫn WCAG 2.2 về bố cục](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html). Kiểm tra thêm trên Safari iPhone, iPad và Chrome Android thực tế với bàn phím ảo, xoay màn hình, chọn tệp và xuất báo cáo.
+
+### Các điểm nên chốt trước khi mở rộng cho nhiều doanh nghiệp
+
+- Nếu dùng thêm ứng dụng khác để nhập dữ liệu, yêu cầu ứng dụng gửi `expectedLatestRunId` như giao diện web. Giá trị là mã phiên mới nhất đã xem của đúng nhà thầu và tháng, hoặc GUID toàn số 0 khi chưa có phiên. Sau khi khóa nhà thầu, API trả 409 với mã `latest_changed` nếu đã có phiên mới. Ứng dụng cũ bỏ qua tham số này vẫn có thể lập thêm phiên. Khi mất phản hồi, kiểm tra **Lịch sử** trước khi nhập lại.
+- Kiểm tra việc phân quyền bằng tài khoản thật của doanh nghiệp thử. Chủ doanh nghiệp cần bố trí người duyệt độc lập, kể cả khi người lập được đổi quyền hoặc khi cần đảo một khoản do chính chủ doanh nghiệp ghi nhận.
+- Với doanh nghiệp có nhiều năm dữ liệu, đo thời gian mở tổng quan và kích thước danh mục. Hiện trình duyệt nhận lịch sử rồi chọn phiên cuối. Nếu danh mục lớn, ưu tiên tổng hợp tại máy chủ và phân trang lịch sử, đối chiếu lại số dư và số kỳ trước khi chuyển.
+
 ## Quản trị và cấp quyền
 
 **Cấp quyền cho khách**
@@ -39,7 +52,7 @@ Chọn gói khi tạo doanh nghiệp hoặc vào **Gói dịch vụ** để đ�
 1. Trong **Doanh nghiệp**, nhập tên và ngày hết hạn. Mặc định 14 ngày tính cả ngày tạo, sử dụng đến hết ngày đã chọn theo giờ Việt Nam. Mỗi doanh nghiệp có mã riêng dù trùng tên.
 2. Trong **Tài khoản**, chọn đúng doanh nghiệp theo tên và mã, nhập email, số điện thoại, chọn vai trò rồi nhấn **Cấp tài khoản**. Tài khoản cũ có thể dùng **Thêm số**. Thay số bằng **Đổi số** sẽ ngắt phiên của khách và ghi nhật ký. Mật khẩu tạm của khách hiển thị một lần. Gửi riêng cho khách qua kênh phù hợp. Nếu mất, dùng **Cấp lại mật khẩu**. Mật khẩu mới buộc đổi khi đăng nhập lần đầu. Email duy nhất trên hệ thống.
 3. Trong **Nhà thầu**, thêm mã và tên nhà thầu. Ngừng sử dụng sẽ chặn lần ghi mới cho nhà thầu đó và giữ các phiên cũ. Có thể kích hoạt lại.
-4. Khách đăng nhập, chọn nhà thầu và tháng, ghép cột hai tệp rồi bấm **Đối soát và lưu**. Trong **Lịch sử**, chọn phiên để mở lại chi tiết và xuất. Các tài khoản đang hoạt động trong cùng doanh nghiệp dùng chung lịch sử. Hai file gốc, các cột ngoài phạm vi và bản nháp chưa đối soát không được lưu. **Thử dữ liệu mẫu** chỉ chạy minh họa.
+4. Chủ doanh nghiệp hoặc Nhân viên đối soát mở **Nhập dữ liệu**, chọn nhà thầu và tháng, ghép cột hai tệp rồi bấm **Đối soát và lưu**. Trong **Lịch sử**, chọn phiên để mở lại chi tiết và xuất. Các tài khoản đang hoạt động trong cùng doanh nghiệp dùng chung lịch sử. Hai file gốc, các cột ngoài phạm vi và bản nháp chưa đối soát không được lưu. **Thử dữ liệu mẫu** chỉ chạy minh họa.
 5. Admin mở **Đối soát** để xem tổng hợp. Xem từng dòng cần lý do dài 5–300 ký tự. Việc ghi nhật ký phải thành công trước khi API trả chi tiết, cả khi đã khóa doanh nghiệp. Không nhập tên nhân viên hay thông tin nhạy cảm vào lý do. **Nhật ký** hiển thị 100 thao tác quản trị mới nhất.
 
 **Khóa và gia hạn**
@@ -295,7 +308,7 @@ Kết quả mong đợi là 6 mã thay đổi, trong đó 2 mã đổi bảng c�
 
 ## Thử đối soát
 
-1. Sau khi đăng nhập, nhấn **Thử dữ liệu mẫu**. Kết quả gồm 7 mã, 2 khớp, 2 lệch, 1 trùng, 1 thiếu bảng công và 1 thiếu bảng kê. Chênh lệch ròng của 4 mã ghép được là âm 30.000 đồng.
+1. Sau khi đăng nhập bằng Chủ doanh nghiệp hoặc Nhân viên đối soát, chọn **Nhập dữ liệu → Thử dữ liệu mẫu**. Kết quả gồm 7 mã, 2 khớp, 2 lệch, 1 trùng, 1 thiếu bảng công và 1 thiếu bảng kê. Chênh lệch ròng của 4 mã ghép được là âm 30.000 đồng.
 2. Nhấn **Tải mẫu** ở từng thẻ, chọn lại hai file vừa tải và kiểm tra các cột. Chọn nhà thầu thử, chọn kỳ và nhấn **Đối soát và lưu** để so với kết quả bước 1. Thao tác này tạo phiên thật trong doanh nghiệp được chọn.
 3. Lọc **Trùng mã**. NV005 xuất hiện ở dòng 6 và 7 của bảng kê. **Xuất tất cả** luôn xuất đầy đủ 7 mã, kể cả khi đang lọc.
 4. Đổi một mã thành ô trống trong bản sao file rồi nhập lại. Ứng dụng cần báo đúng dòng lỗi và không hiển thị kết quả cũ.
@@ -311,8 +324,8 @@ Kết quả mong đợi là 6 mã thay đổi, trong đó 2 mã đổi bảng c�
 
 Chạy `npm.cmd test` và `npm.cmd run build` trong thư mục VendorCheck. Thư mục dist chứa bản build tĩnh.
 
-## Tổng quan và chi tiết
+## Kết quả và chi tiết
 
-Chọn nhà thầu và kỳ đối soát trước khi lưu. Ứng dụng chưa xác thực kỳ trong file. Chọn một loại trên Tổng quan để lọc Chi tiết. Nhấn mã nhân viên để mở các dòng nguồn. Với dữ liệu mẫu, kê cao hơn 150.000 đ và kê thấp hơn 180.000 đ. Chọn Trùng mã và mở NV005 để xem cả hai dòng bảng kê.
+Chọn nhà thầu và kỳ đối soát trước khi lưu. Ứng dụng cảnh báo khi nhận ra dấu hiệu lệch kỳ. Người lập vẫn cần đối chiếu tháng. Chọn một loại trên **Kết quả** để lọc **Chi tiết**. Nhấn mã nhân viên để mở các dòng nguồn. Với dữ liệu mẫu, kê cao hơn 150.000 đ và kê thấp hơn 180.000 đ. Chọn Trùng mã và mở NV005 để xem cả hai dòng bảng kê.
 
 Xuất tất cả lấy cả kỳ. Xuất theo bộ lọc lấy mọi trang thỏa điều kiện. Sheet Nguồn tổng hợp theo phạm vi xuất và lưu tổng tiền dạng văn bản để giữ độ chính xác. Sheet Dòng gốc chứa các giá trị đã chuẩn hóa của các cột đã ghép. Khi thay một file mẫu tích hợp bằng file ngoài, ứng dụng bỏ cả hai file mẫu để tránh ghép lẫn. Nếu có nhiều cột cùng nghĩa, kiểm tra và chọn thủ công. Không dùng một cột OT theo hệ số thay cho tổng OT.

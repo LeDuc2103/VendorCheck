@@ -1,14 +1,7 @@
 *{box-sizing:border-box}
 body{background:#f4f7fa;color:#172e40;font:14px/1.55 "Segoe UI",sans-serif}
-header{background:#112c3e;color:white}
-.bar,main{width:min(1180px,94%);margin:auto}
-.bar,.title,.line,.actions,.tools,.buttons,.bar span,.brand,h2,button,.search{display:flex;align-items:center;gap:10px}
-.bar,.title,.line,.actions{justify-content:space-between}
-.bar{height:68px}
-.bar span{font-size:13px;color:#c5eae4}
-.brand{font-size:21px;font-weight:700;letter-spacing:-.6px}
-.brand svg{color:#4cddbc}
-main{padding:38px 0 70px}
+.title,.line,.actions,.tools,.buttons,h2,button,.search{display:flex;align-items:center;gap:10px}
+.title,.line,.actions{justify-content:space-between}
 small{color:#007562;font-weight:700;letter-spacing:1.6px}
 h1{font-size:clamp(24px,3vw,34px);letter-spacing:-1px;margin:4px 0}
 h2{font-size:17px;margin:0}
@@ -59,14 +52,10 @@ em{font:600 12px "Segoe UI";padding:4px 9px;border-radius:12px}
  .metrics{grid-template-columns:1fr 1fr;gap:8px}
  .title,.actions{flex-direction:column;align-items:start}
  article{padding:15px}
- .bar span{font-size:11px}
  h2{font-size:15px}
- main{padding-top:24px}
 }
 
-nav,.meta{display:flex;gap:10px}
-nav button{background:transparent;border:0;color:#dbe7ed}
-nav [aria-current]{background:#205065;color:#fff}
+.meta{display:flex;gap:10px}
 .meta{margin-top:24px;flex-wrap:wrap}
 .meta label{font-weight:600;flex:1;min-width:190px}
 .meta input{display:block;padding:10px;border:1px solid #d4dee5;border-radius:8px;margin-top:6px;width:100%;height:44px}
@@ -93,9 +82,6 @@ nav [aria-current]{background:#205065;color:#fff}
 .preflight-card li.info{color:#2f5066}
 .preflight-size{margin-top:12px;display:flex;align-items:center;gap:8px;background:#fff7e8;border:1px solid #f0c987;border-radius:10px;padding:10px 14px;color:#7a3e0d}
 @media(max-width:800px){
- .bar{flex-wrap:wrap;height:auto;padding:12px 0}
- nav{order:3;width:100%;gap:2px}
- nav button{padding:8px;font-size:13px}
  .metrics button{padding:12px}
  .metrics button svg{display:none}
  .category{grid-template-columns:118px 1fr 26px 18px;font-size:13px}
