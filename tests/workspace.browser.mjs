@@ -12,8 +12,8 @@ async function scenario(sheet){
     if(!target)throw Error('Missing button '+label)
     target.click()
   }
-  async function wait(check,label){
-    for(let i=0;i<120;i++){
+  async function wait(check,label,attempts=120){
+    for(let i=0;i<attempts;i++){
       if(check())return
       await new Promise(resolve=>setTimeout(resolve,10))
     }
@@ -91,10 +91,36 @@ async function scenario(sheet){
     click('.offers','Gia hạn Pro')
     await wait(()=>q('.qr-side svg[width="242"]'),'local QR')
     if(!q('.qr-info').textContent.includes('VCK0123456789ABCDEF')||q('.qr-side img'))throw Error('Bank transfer')
+    if(!q('.qr-info [role=status]')?.textContent.includes('Đang chờ SePay')||q('.payment-success'))throw Error('Pending status')
     layouts('QR')
     if(!expired){
       click('.qr-info','Hủy đơn chưa chuyển')
       await wait(()=>q('.offers')&&q('.order-history').textContent.includes('Đã hủy'),'cancel order')
+      click('.offers','Gia hạn Pro')
+      await wait(()=>q('.qr-checkout'),'second order')
+      window.paid=true
+      await wait(()=>q('.payment-success'),'automatic success after notification',310)
+      const checkPaid=()=>{
+        const text=q('.payment-success')?.textContent
+        if(!text?.includes('Thanh toán thành công')||!text.includes('300.000')||!text.includes('31/07/2027')||
+          q('.qr-checkout')||!q('.order-history').textContent.includes('Đã thanh toán'))throw Error('Paid checkout')
+      }
+      checkPaid()
+      layouts('Thanh toán thành công')
+      await visit('Lịch sử')
+      await visit('Gói dịch vụ')
+      await wait(()=>q('.payment-success'),'reopen recently paid order')
+      checkPaid()
+      window.paid=false
+      click('.billing-terms','3 tháng')
+      await wait(()=>q('.offers').textContent.includes('300.000'),'3 months after payment')
+      click('.offers','Gia hạn Pro')
+      await wait(()=>q('.qr-checkout'),'next order')
+      window.review=true
+      window.dispatchEvent(new Event('focus'))
+      await wait(()=>q('.subscriptions [role=alert]')?.textContent.includes('đối chiếu'),'review on return')
+      if(q('.payment-success,.qr-checkout,.offers button:enabled'))throw Error('Review must not show payment success or allow another payment')
+      layouts('Đơn cần đối chiếu')
       return
     }
     window.paid=true

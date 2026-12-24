@@ -46,7 +46,8 @@ function Payment({checkout,order,expires,disabled,onCancel,onReload}:{
         <div><dt>Nội dung chuyển khoản</dt><dd>{order.code}<button type="button" className="link" aria-label="Sao chép mã đơn" onClick={()=>copy(order.code)}><Copy/></button></dd></div>
       </dl>}
       {notice&&<p role="status">{notice}</p>}
-      <p>Kiểm tra đúng chủ tài khoản, số tiền và mã đơn trước khi chuyển. Trang tự cập nhật khi SePay báo có. Nếu đã chuyển, hãy giữ chứng từ và không thanh toán lần nữa.</p>
+      {!!seconds&&<p className="billing-pill Pending" role="status"><Clock3/>Đang chờ SePay xác nhận</p>}
+      <p>Kiểm tra đúng chủ tài khoản, số tiền và mã đơn trước khi chuyển. Trang sẽ tự cập nhật. Nếu đã chuyển, hãy giữ chứng từ, đừng hủy đơn hoặc chuyển lần nữa.</p>
       <div className="buttons">
         <button type="button" disabled={disabled} onClick={onReload}><RefreshCw/>Kiểm tra giao dịch</button>
         {!!seconds&&<button type="button" disabled={disabled} className="link" onClick={onCancel}>Hủy đơn chưa chuyển</button>}
@@ -62,10 +63,13 @@ export function Subscription({account}:{account:Account}){
   const [error,setError]=useState('')
   const [expires,setExpires]=useState(0)
   const sequence=useRef(0)
-  const paying=useRef('')
   const pending=data?.orders.find(o=>o.code===data.checkout?.code&&o.status==='Pending')
   const latest=data?.orders[0]
-  const [success,setSuccess]=useState<Order>()
+  const fastPoll=data&&pending&&Date.parse(data.now)-Date.parse(pending.createdAt)<2*60_000
+  const review=latest?.status==='Review'
+  // The browser may have reloaded while the customer was in the bank app.
+  const success=!busy&&!error&&data&&latest?.status==='Paid'&&latest.paidAt&&latest.accessUntil===data.accessUntil&&
+    latest.plan===data.plan&&Date.parse(data.now)-Date.parse(latest.paidAt)<30*60_000?latest:undefined
   async function load(write?:()=>Promise<unknown>,silent=false){
     const n=++sequence.current
     if(!silent)setBusy(true)
@@ -76,15 +80,9 @@ export function Subscription({account}:{account:Account}){
       if(sequence.current!==n)return
       const order=next.orders.find(o=>o.code===next.checkout?.code)
       if(order){
-        paying.current=order.code
         setExpires(started+Date.parse(order.expiresAt)-Date.parse(next.now))
-      }else if(paying.current){
-        const paid=next.orders.find(o=>o.code===paying.current&&o.status==='Paid')
-        paying.current=''
-        if(paid){
-          setSuccess(paid)
-          window.dispatchEvent(new Event('focus'))
-        }
+      }else if(next.orders[0]?.status==='Paid'&&(account.accessUntil!==next.accessUntil||account.plan!==next.plan)){
+        window.dispatchEvent(new Event('focus'))
       }
       setData(next);setError('')
     }catch(e){
@@ -94,7 +92,7 @@ export function Subscription({account}:{account:Account}){
   }
   useEffect(()=>{void load();return ()=>{sequence.current++}},[])
   useEffect(()=>{
-    if(!pending||busy)return
+    if((!pending&&!review)||busy)return
     let loading=false
     const tick=async()=>{
       if(document.hidden||loading)return
@@ -102,15 +100,19 @@ export function Subscription({account}:{account:Account}){
       await load(undefined,true)
       loading=false
     }
-    const timer=window.setInterval(tick,4000)
+    const timer=pending?window.setInterval(tick,fastPoll?2000:4000):undefined
     document.addEventListener('visibilitychange',tick)
-    return ()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',tick)}
-  },[pending?.code,busy])
+    window.addEventListener('focus',tick)
+    return ()=>{
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange',tick)
+      window.removeEventListener('focus',tick)
+    }
+  },[pending?.code,fastPoll,review,busy])
   function buy(price:Price){
     if(!price.until||!price.amount||busy||error)return
     const {plan,months,revision,amount}=price
     if(!confirm('Tạo đơn '+plan+' · '+months+' tháng cho '+account.company+' với số tiền '+money(amount)+'?'))return
-    setSuccess(undefined)
     void load(()=>request('subscriptions/orders',{plan,months,revision,amount,tenantRevision:data?.tenantRevision}))
   }
   function cancel(){
@@ -130,21 +132,21 @@ export function Subscription({account}:{account:Account}){
           data.plan==='Trial'?'Kích hoạt gói mới ngay khi nhận tiền và giữ toàn bộ ngày dùng thử còn lại.':
           'Gia hạn cộng tiếp vào thời gian còn lại. Đổi gói khi còn hạn cần quản trị viên xử lý chênh lệch.'}</p>
       </article>
-      {success&&<div className="payment-success" role="status"><CheckCircle2/>Đã nhận {money(success.amount)}. Gói {success.plan} có hiệu lực đến hết {when(success.accessUntil)}.</div>}
+      {success&&<div className="payment-success" role="status"><CheckCircle2/>Thanh toán thành công. Đã nhận {money(success.amount)}. Gói {success.plan} có hiệu lực đến hết {when(success.accessUntil)}.</div>}
       {!data.configured&&<p className="billing-hint">Chưa mở thanh toán QR. <AdminContact/> để mua hoặc gia hạn. Hãy ghi tên doanh nghiệp, gói và số tháng mong muốn.</p>}
-      {latest?.status==='Review'&&<aside role="alert">Đơn {latest.code} cần đối chiếu. Vui lòng giữ chứng từ, không chuyển thêm tiền và <AdminContact/>.</aside>}
+      {review&&<aside role="alert">Đã nhận thông báo giao dịch cho đơn {latest.code}. Vui lòng giữ chứng từ, không chuyển thêm tiền và <AdminContact/> để đối chiếu.</aside>}
       {pending&&data.checkout&&!error?<Payment key={pending.code} checkout={data.checkout} order={pending}
         disabled={busy} expires={expires} onCancel={cancel} onReload={()=>void load()}/>:<>
         <div className="line"><h2>Chọn thời hạn</h2><div className="billing-terms" role="group" aria-label="Kỳ thanh toán">
           {terms.map(n=><button key={n} aria-pressed={term===n} onClick={()=>setTerm(n)}>{n} tháng</button>)}
         </div></div>
-        {data.configured&&latest?.status!=='Review'&&<p>Chọn gói và xác nhận tạo đơn để nhận VietQR. Quét mã trong ứng dụng ngân hàng. Gói tự kích hoạt sau khi nhận đủ tiền.</p>}
+        {data.configured&&!review&&<p>Chọn gói và xác nhận tạo đơn để nhận VietQR. Quét mã trong ứng dụng ngân hàng. Gói tự kích hoạt sau khi nhận đủ tiền.</p>}
         <div className="offers">{data.prices.filter(p=>p.months===term).map(p=><article key={p.plan}>
           <h2>{p.plan}</h2>
           <p>{p.plan==='Basic'?'5 tài khoản · 10 nhà thầu':'Không giới hạn tài khoản và nhà thầu'}</p>
           <div className="offer-price">{money(p.amount)}{p.amount!==null&&<span> / {term} tháng</span>}</div>
           {p.until&&p.amount!==null&&<p>Dự kiến dùng đến hết {when(p.until)}</p>}
-          {p.until?<button className="primary" disabled={busy||!!error||latest?.status==='Review'||!data.configured||!p.amount}
+          {p.until?<button className="primary" disabled={busy||!!error||review||!data.configured||!p.amount}
             onClick={()=>buy(p)}>{data.plan===p.plan?'Gia hạn':'Mua gói'} {p.plan}<ArrowRight/></button>:<div><AdminContact/> để đổi gói</div>}
         </article>)}</div>
       </>}

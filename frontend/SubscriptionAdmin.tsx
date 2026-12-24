@@ -110,7 +110,8 @@ export function SubscriptionAdmin({companies,plans,today}:Props){
             e.preventDefault()
             const note=String(new FormData(e.currentTarget).get('note')).trim()
             if(note.length<5){setMessage('Hãy nhập ít nhất 5 ký tự sau khi bỏ khoảng trắng ở hai đầu.');return}
-            if(confirm('Xác nhận đã xử lý giao dịch #'+r.id+'?'))void load('receipts/'+r.id+'/review',{note},'Đã ghi nhận kết quả đối chiếu.')
+            if(confirm('Xác nhận đã xử lý giao dịch #'+r.id+'? Thao tác này không gia hạn hoặc hoàn tiền. Khi hết khoản cần đối chiếu, đơn đang chờ đối chiếu sẽ chuyển sang “Đã hủy”.'))
+              void load('receipts/'+r.id+'/review',{note},'Đã ghi nhận kết quả đối chiếu.')
           }}>
             <label>Kết quả xử lý<input name="note" minLength={5} maxLength={300} required pattern=".*\S.*" placeholder="Ghi cách xử lý, tối thiểu 5 ký tự"/></label>
             <button disabled={!!error}>Đánh dấu đã đối chiếu</button>

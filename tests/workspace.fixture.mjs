@@ -51,8 +51,9 @@ export function fixture(){
     if(url==='auth/me')return role==='guest'?new Response('',{status:401}):Response.json(user)
     if(url==='admin/subscriptions')return Response.json({prices,receipts:[],orders:[],configuration:{ready:false}})
     if(url==='subscriptions'){
-      if(window.paid&&order){
-        Object.assign(order,{status:'Paid',accessUntil:'2027-07-31'})
+      if(window.review&&order?.status==='Pending')order.status='Review'
+      if(window.paid&&order?.status==='Pending'){
+        Object.assign(order,{status:'Paid',paidAt:new Date().toISOString(),accessUntil:'2027-07-31'})
         Object.assign(user,{renewalOnly:false,accessUntil:order.accessUntil,daysLeft:221})
       }
       return Response.json({tenantRevision:0,plan:user.plan,prices,accessUntil:user.accessUntil,now:new Date().toISOString(),today,

@@ -44,14 +44,16 @@ Admin vào **Gói dịch vụ** → **Hướng dẫn cấu hình SePay** để x
 
 1. Dùng tài khoản Chủ doanh nghiệp do Admin cấp và xác minh OTP. Mở **Gói dịch vụ** hoặc vào thẳng **Gia hạn dịch vụ** khi hết hạn. Chọn kỳ 1, 3, 6 hoặc 12 tháng. Xem tổng tiền và ngày kết thúc trước khi xác nhận.
 2. Mỗi doanh nghiệp có tối đa một đơn chờ. Trong 30 phút, quét VietQR hoặc sao chép số tài khoản và mã đơn. Kiểm tra tên người nhận, số tiền và mã đơn trong ứng dụng ngân hàng. Chỉ hủy khi chưa chuyển tiền.
-3. Máy chủ kiểm tra webhook đã ký và ghi nhận giao dịch một lần. Khi còn đơn chờ, trang đang hiển thị kiểm tra trạng thái mỗi 4 giây và khi trở lại từ ứng dụng ngân hàng. Có thể bấm **Kiểm tra giao dịch**. Nếu đã chuyển mà chưa có kết quả, giữ chứng từ, gửi mã đơn cho quản trị viên và không chuyển lại.
+3. Máy chủ kiểm tra webhook đã ký và ghi nhận giao dịch một lần. Khi còn đơn chờ, trang đang hiển thị kiểm tra trạng thái mỗi 2 giây trong 2 phút đầu, sau đó mỗi 4 giây và khi quay lại trang. Nút **Kiểm tra giao dịch** đọc trạng thái đơn từ VendorCheck. Thời gian chờ còn phụ thuộc vào lúc SePay gửi thông báo. Chỉ khi đơn đã thanh toán, trang mới báo thành công và hiện hạn mới. Nếu đã chuyển mà chưa có kết quả, giữ chứng từ, gửi mã đơn cho quản trị viên và không chuyển lại.
 4. Đơn từ Trial kích hoạt ngay gói trả phí. Thời gian mua thêm tính từ ngày tiếp theo sau ngày cuối đang có, kể cả Trial. Nếu đã hết hạn thì tính từ ngày kích hoạt theo giờ Việt Nam. Hệ thống cộng số tháng lịch vào ngày bắt đầu rồi trừ một ngày. Ví dụ đang dùng đến 31/01, mua 3 tháng dùng đến hết 30/04. Tài khoản khác trong doanh nghiệp đăng nhập lại để nhận quyền mới.
 
 ### Đơn cần kiểm tra
 
+Phản hồi HTTP 201 xác nhận máy chủ đã nhận và xử lý thông báo. Kiểm tra riêng trạng thái đơn và hạn mới để biết gói đã được gia hạn chưa. Một số giao dịch có mốc giây `00` ngay đầu phút tạo đơn. Khi webhook đến trong hạn, hệ thống chấp nhận đúng mốc đầu phút đó dù đơn được tạo sau vài giây. Mã đơn, chữ ký, tài khoản, số tiền và quyền mua vẫn phải khớp. Mỗi mã giao dịch chỉ xử lý một lần.
+
 Trong **Gói dịch vụ** → **Đơn hàng và giao dịch SePay**, đối chiếu mã đơn, số tiền, thời gian và mã giao dịch với sao kê. Khi nhận sai số tiền hoặc sai thời điểm trên đơn đang chờ, hệ thống tạm ngưng lập đơn mới cho đến khi hoàn tất đối chiếu. Khoản vào đơn đã hủy, hết hạn hoặc đã trả cũng cần kiểm tra riêng. Giao dịch không có mã khớp hoặc sai tài khoản không được gán cho khách. Tra cứu trực tiếp ở SePay nếu không thấy giao dịch.
 
-Chỉ **Đánh dấu đã đối chiếu** sau khi xử lý với khách. Nhập kết quả 5–300 ký tự, tránh dữ liệu cá nhân và bí mật. Thao tác ghi nhật ký và đóng đơn đang đối chiếu khi đã xử lý hết các khoản liên quan. Hoàn tiền thực hiện qua ngân hàng. Nếu cần cấp hạn thủ công, kiểm tra hạn hiện tại trước khi cập nhật. Trước khi xóa doanh nghiệp hết hạn, đối chiếu hết giao dịch và xử lý nhu cầu lưu chứng từ.
+Chỉ **Đánh dấu đã đối chiếu** sau khi xử lý với khách. Nhập kết quả 5–300 ký tự, tránh dữ liệu cá nhân và bí mật. Thao tác này ghi nhật ký và chuyển đơn **Cần đối chiếu** thành **Đã hủy** khi đã xử lý hết các khoản liên quan. Hệ thống không tự cộng hạn hoặc hoàn tiền khi ghi chú. Hoàn tiền thực hiện qua ngân hàng. Nếu cần cấp hạn thủ công, kiểm tra hạn hiện tại trước khi cập nhật. Trước khi xóa doanh nghiệp hết hạn, đối chiếu hết giao dịch và xử lý nhu cầu lưu chứng từ.
 
 ## Nghiệm thu tổng quan và giao diện
 

@@ -1330,6 +1330,22 @@ test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',as
     assert.equal(response.status,201)
     assert.deepEqual(await response.json(),{success:true})
   }
+  const vnDateTime=(ms:number)=>new Date(ms+7*3600000).toISOString().slice(0,19).replace('T',' ')
+  // Exercise second 19 of a minute deterministically, even when the test starts at :00.
+  function setOrderTime(code:string,created:number){
+    assert.match(code,/^VCK[A-F0-9]{16}$/)
+    assert.match(id,/^[a-f0-9-]{36}$/)
+    const start=new Date(created).toISOString()
+    // FORCE RLS also applies to the fixture owner. Scope this transaction to one test order.
+    const result=execFileSync('psql',['-X','-w','-qAt','-h','127.0.0.1','-p','55432','-U','vendorcheck_owner','-d',process.env.VC_TEST_DATABASE!,'-v','ON_ERROR_STOP=1'],
+      {encoding:'utf8',input:`BEGIN;
+        CREATE POLICY test_order_time ON "SubscriptionOrders" TO vendorcheck_owner
+          USING ("Code"='${code}' AND "TenantId"='${id}' AND "Status"='Pending');
+        UPDATE "SubscriptionOrders" SET "CreatedAt"='${start}',"ExpiresAt"=timestamptz '${start}'+interval '30 minutes'
+        WHERE "Code"='${code}' AND "TenantId"='${id}' AND "Status"='Pending' RETURNING "Code";
+        DROP POLICY test_order_time ON "SubscriptionOrders"; COMMIT;`})
+    assert.equal(result.trim(),code)
+  }
   await t.test('chỉ Admin đặt giá, chỉ chủ được mua, không có giá thì không lập đơn',async()=>{
     const config=await dashboard()
     assert.equal(config.configuration.ready,true)
@@ -1367,17 +1383,24 @@ test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',as
     await request(path+'/'+code+'/cancel',cookie,{},404)
     assert.equal((await dashboard()).receipts.length,0)
   })
-  await t.test('giữ giá cũ và ngày Trial, một giao dịch đồng thời chỉ cộng hạn một lần',async()=>{
+  await t.test('SePay báo đầu phút tạo đơn, giữ giá và ngày Trial, chỉ cộng một lần khi gửi trùng',async()=>{
     const newPrice=await post('subscriptions/prices',{...price,amount:450000})
-    await Promise.all([1,2,3,4].map(()=>deliver(code,{id:900})))
+    const minute=Math.floor(Date.now()/60000)*60000-60000
+    setOrderTime(code,minute+19350)
+    assert.equal(Date.parse((await load())[0].createdAt),minute+19350)
+    await Promise.all([1,2,3,4].map(()=>deliver(code,{id:900,transactionDate:vnDateTime(minute)})))
     const paid=await request('subscriptions',s)
-    s=paid.headers.get('set-cookie')!.split(';')[0]
     const state=await paid.json()
+    assert.equal(state.orders[0].status,'Paid')
+    assert.equal(state.checkout,null)
+    s=paid.headers.get('set-cookie')!.split(';')[0]
     assert.equal(state.plan,'Basic')
     assert.equal(state.accessUntil,'2099-04-30')
     assert.equal(state.orders[0].amount,390000)
-    assert.equal(state.orders[0].status,'Paid')
-    assert.equal((await dashboard()).receipts.length,1)
+    const receipts=(await dashboard()).receipts
+    assert.equal(receipts.length,1)
+    assert.equal(receipts[0].outcome,'Applied')
+    assert.equal(Date.parse(receipts[0].transferredAt),minute)
     await deliver(code,{id:901})
     assert.equal((await get(s)).accessUntil,state.accessUntil)
     await request('auth/me',a,undefined,401)
@@ -1386,9 +1409,28 @@ test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',as
     await request('admin/'+root+'/access',admin,{accessUntil:'2098-01-01',revision:price.tenantRevision},409)
     Object.assign(price,newPrice,{tenantRevision:state.tenantRevision})
   })
+  await t.test('không chấp nhận phút trước, giây khác 00 trước đơn, thời điểm tương lai hoặc QR hết hạn',async()=>{
+    const minute=Math.floor(Date.now()/60000)*60000-60000
+    for(const [tx,created,stamp,outcome] of [
+      [907,minute+19350,minute-60000,'InvalidTime'],
+      [908,minute+19350,minute+10000,'InvalidTime'],
+      [909,minute+19350,minute+10*60000,'InvalidTime'],
+      [910,minute-30*60000+19350,minute-30*60000,'Expired']
+    ] as const){
+      const order=await (await request(path,s,price)).json()
+      setOrderTime(order.code,created)
+      await deliver(order.code,{id:tx,transferAmount:price.amount,transactionDate:vnDateTime(stamp)})
+      assert.equal((await dashboard()).receipts.find((r:any)=>r.id===String(tx)).outcome,outcome)
+      const state=await get(s)
+      assert.equal(state.orders.find((o:any)=>o.code===order.code).status,'Review')
+      assert.equal(state.accessUntil,'2099-04-30')
+      await post('subscriptions/receipts/'+tx+'/review',{note:'Đã đối chiếu thời gian'})
+    }
+  })
   await t.test('thiếu tiền, hủy đơn, webhook muộn, kiểm tra thủ công không tự thay hạn',async()=>{
     const order=await (await request(path,s,price)).json()
-    await deliver(order.code,{id:902,transferAmount:1})
+    const minute=Math.floor(Date.parse(order.createdAt)/60000)*60000
+    await deliver(order.code,{id:902,transferAmount:1,transactionDate:vnDateTime(minute)})
     assert.equal((await load())[0].status,'Review')
     assert.equal((await dashboard()).receipts.find((r:any)=>r.id==='902').outcome,'AmountMismatch')
     await request(path,s,price,409)

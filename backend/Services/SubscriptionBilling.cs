@@ -46,6 +46,19 @@ public static class SubscriptionBilling
     public static string State(SubscriptionOrder order, DateTimeOffset now) =>
         order.Status == "Pending" && now >= order.ExpiresAt ? "Expired" : order.Status;
 
+    public static bool ValidTransferTime(SubscriptionOrder order, DateTimeOffset transferred, DateTimeOffset now)
+    {
+        if (now < order.CreatedAt || now >= order.ExpiresAt ||
+            transferred >= order.ExpiresAt || transferred > now.AddMinutes(5)) return false;
+        if (transferred >= order.CreatedAt.AddSeconds(-1)) return true;
+
+        // Some SePay transfers arrive with seconds truncated to :00. Accept only the
+        // exact start of this order's creation minute, never a rolling 60-second grace period.
+        var created = order.CreatedAt;
+        var minuteStart = created.AddTicks(-(created.Ticks % TimeSpan.TicksPerMinute));
+        return transferred == minuteStart;
+    }
+
     public static object View(SubscriptionOrder order, DateTimeOffset now) => new
     {
         order.Code, order.Plan, order.Months, order.Amount, order.CreatedAt, order.ExpiresAt,

@@ -70,7 +70,7 @@ public sealed class SePayController(VendorCheckDbContext db, SePaySettings setti
         var until = SubscriptionBilling.Extend(tenant.AccessUntil, order.Months, AccessScope.Today);
         var state = SubscriptionBilling.State(order, now);
         var outcome = state == "Paid" ? "Duplicate" : state != "Pending" ? state :
-            transferred < order.CreatedAt.AddSeconds(-1) || transferred >= order.ExpiresAt || transferred > now.AddMinutes(5) ? "InvalidTime" :
+            !SubscriptionBilling.ValidTransferTime(order, transferred, now) ? "InvalidTime" :
             order.Amount != transfer.TransferAmount ? "AmountMismatch" :
             !settings.Matches(order) || tenant.Revision != order.TenantRevision ||
             !SubscriptionBilling.CanBuy(tenant, order.Plan) || until == null ? "Changed" : "Applied";
