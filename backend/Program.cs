@@ -106,6 +106,11 @@ builder.Services.AddRateLimiter(options =>
             limiter.Window = TimeSpan.FromMinutes(1);
         });
     }
+    options.AddFixedWindowLimiter("trial-intake", limiter =>
+    {
+        limiter.PermitLimit = 20;
+        limiter.Window = TimeSpan.FromMinutes(1);
+    });
     options.AddFixedWindowLimiter("auth", limiter =>
     {
         limiter.PermitLimit = cloud || LocalDatabase.Name == "vendorcheck" ? 20 : 200;

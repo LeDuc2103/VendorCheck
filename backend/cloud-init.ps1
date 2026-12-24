@@ -244,6 +244,25 @@ ROLLBACK;
             if ($LASTEXITCODE -ne 0 -or ($appCheck | Select-Object -Last 1).Trim() -ne '0') {
                 throw 'Restricted vendorcheck_app RLS verification failed on restored database.'
             }
+            if ($src.migrations -ge 14) {
+                $trialCheck = @'
+SELECT (SELECT count(*) FROM public."TrialRequests"),
+       (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid='public."TrialRequests"'::regclass),
+       (SELECT count(*) FROM pg_policies WHERE schemaname='public' AND tablename='TrialRequests'
+          AND policyname IN ('trial_intake','trial_admin_read','trial_admin_update','trial_remove'));
+'@ | psql $tempAppUrl -X -qAt -v ON_ERROR_STOP=1
+                if ($LASTEXITCODE -ne 0 -or $trialCheck -ne '0|t|4') {
+                    throw 'Trial request isolation failed on restored database.'
+                }
+            }
+        }
+        if ($src.migrations -ge 14) {
+            $trials = 'SELECT count(*) FROM public."TrialRequests";'
+            $before = $trials | psql $sourceUrl -X -qAt -v ON_ERROR_STOP=1
+            if ($LASTEXITCODE -or !$before) { throw 'Cannot verify source trial requests.' }
+            $after = $trials | psql $tempUrl -X -qAt -v ON_ERROR_STOP=1
+            if ($LASTEXITCODE -or $before -ne $after) { throw 'Trial request restore mismatch.' }
+            Write-Host 'Verified trial request restore.'
         }
         if ($src.migrations -ge 12) {
             $billing = @'

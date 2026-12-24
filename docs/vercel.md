@@ -10,6 +10,13 @@ VendorCheck hỗ trợ hai chế độ độc lập trong cùng một mã nguồ
 - Push hoặc merge vào `main` → Vercel tự build và cập nhật **Production URL**.
 - Sau khi kiểm tra phục hồi, chạy `powershell.exe -NoProfile -File backend/cloud-init.ps1 -Migrate` từ máy local trước khi phát hành API dùng lược đồ mới. Bản quản lý gói cần `20261222083725_SubscriptionBilling` trên Neon trước khi push main. Migration tạo 8 kỳ giá trống và hai bảng đơn hàng, biên nhận.
 
+## Trang giới thiệu và đăng ký
+
+- Sao lưu và thử phục hồi trước khi áp dụng `20261224033337_TrialRequests`. Migration thêm bảng yêu cầu cùng bốn chính sách phân quyền. Giá bán và dữ liệu thuê bao được giữ nguyên.
+- Truy cập `/` ở cửa sổ chưa đăng nhập, mở video mẫu và kiểm tra `/#dang-nhap`. Kiểm tra `GET /api/v1/admin/trial-requests` trả 401 khi chưa đăng nhập. Dùng dữ liệu giả trên môi trường thử nghiệm để kiểm tra duyệt và xóa.
+- Lịch nhắc công nợ hiện có cũng dọn yêu cầu hết hiệu lực sau 90 ngày. Xem [quy trình của Admin](van-hanh.md#khách-tiềm-năng).
+- Nếu đổi tên miền chính, cập nhật đường dẫn chuẩn và ảnh chia sẻ trong `index.html`, `public/marketing/sitemap.xml` và liên kết trong [bộ bài giới thiệu](marketing/README.md).
+
 ## Biến môi trường trên Vercel
 
 Các biến cơ sở dữ liệu (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`) do tích hợp **Neon** tự bơm. Ứng dụng sử dụng thêm các biến bảo mật (kiểu **Secret**):
@@ -32,7 +39,7 @@ Cài biến OTP trên Vercel Dashboard (**Project → Settings → Environment V
 - Cấu hình Gmail như trên. Tạo `CRON_SECRET` bằng bộ sinh số ngẫu nhiên an toàn, ví dụ 32 byte mã hóa hex, lưu dưới dạng biến nhạy cảm chỉ ở Production. Không dùng lại khóa OTP hoặc `AUTH_SECRET`. Không đặt khóa vào URL, frontend hoặc Git. Triển khai lại sau khi cấu hình.
 - `vercel.json` đặt [Vercel Cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs) gọi `GET /api/cron/payable-reminders` với lịch `0 1 * * *` (01 giờ UTC, 08 giờ Việt Nam). [Gói Hobby](https://vercel.com/docs/cron-jobs/usage-and-pricing) có thể chạy bất kỳ lúc nào trong giờ này. Kiểm tra mục Cron Jobs của dự án sau khi triển khai.
 - Máy chủ cần header `Authorization: Bearer <CRON_SECRET>` do Vercel gửi. Thiếu khóa hoặc chỉ có cookie đăng nhập sẽ trả 401. Không dùng yêu cầu có khóa để kiểm thử Production vì có thể gửi email thật. Mã 503 báo chưa có kênh Gmail, mã 502 báo có lần gửi thất bại. Phản hồi khi chạy chỉ có số lượt gửi thành công và thất bại.
-- Kiểm tra `/api/health/database` để xác nhận ứng dụng đọc được các cột mới. Sau migration, dự kiến 17 bảng gồm lịch sử EF, 16 bảng FORCE RLS, 27 chính sách, 7 trigger và 13 migration. Xem [hướng dẫn sử dụng](van-hanh.md#nhắc-hạn-qua-email) để kiểm tra trạng thái gửi theo tài khoản.
+- Kiểm tra `/api/health/database` để xác nhận ứng dụng đọc được các cột mới. Sau migration, dự kiến 18 bảng gồm lịch sử EF, 17 bảng FORCE RLS, 31 chính sách, 7 trigger và 14 migration. Xem [hướng dẫn sử dụng](van-hanh.md#nhắc-hạn-qua-email) để kiểm tra trạng thái gửi theo tài khoản.
 
 ## Tài khoản quản trị đầu tiên trên Cloud
 

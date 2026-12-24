@@ -12,16 +12,18 @@ import {RunList} from './RunList.tsx'
 import type {Account} from './Auth.tsx'
 import {Shell} from './Shell.tsx'
 import {SubscriptionAdmin} from './SubscriptionAdmin.tsx'
+import {Inbox} from 'lucide-react'
+import {TrialsAdmin} from './TrialsAdmin.tsx'
 import './admin.css'
 
 type Plan={name:string,users:number|null,vendors:number|null}
 type Company={plan:string,purgeAfter:string|null,revision:number,tenantId:string,name:string,accessUntil:string|null,isBlocked:boolean}
 type Client={workRole:WorkRole,tenantId:string,userId:string,email:string,phone:string|null,isBlocked:boolean,mustChangePassword:boolean}
 type EventRow={eventId:string,tenantId:string,targetId:string,createdAt:string,action:string,reason:string|null}
-type Dashboard={methods:OtpMethod[],plans:Plan[],companies:Company[],users:Client[],today:string,events:EventRow[]}
+type Dashboard={methods:OtpMethod[],plans:Plan[],companies:Company[],users:Client[],today:string,events:EventRow[],newTrials?:number}
 type Credential={email:string,password:string}
-const tabs=['Doanh nghiệp','Tài khoản','Nhà thầu','Đối soát','Nhật ký','Gói dịch vụ','Lưu trữ','Chi phí','Hợp đồng','Công nợ']
-const icons=[Building2,Users,BriefcaseBusiness,Files,History,Package,Archive,ChartColumn,FileSignature,Wallet]
+const tabs=['Doanh nghiệp','Tài khoản','Nhà thầu','Đối soát','Nhật ký','Gói dịch vụ','Lưu trữ','Chi phí','Hợp đồng','Công nợ','Khách tiềm năng']
+const icons=[Building2,Users,BriefcaseBusiness,Files,History,Package,Archive,ChartColumn,FileSignature,Wallet,Inbox]
 const date=(value:string|null)=>value?value.split('-').reverse().join('/'):'Chưa đặt hạn'
 
 function RoleOptions(){
@@ -140,7 +142,7 @@ export function Admin({logout,account}:{logout:()=>void,account:Account}){
   const trial=data?new Date(Date.parse(data.today)+13*86400000).toISOString().slice(0,10):''
   const scope=(tab>0&&tab<4)||tab===7||tab===8||tab===9
   const items=tabs.map((name,index)=>({name,icon:icons[index],go:()=>navigate(index),quick:[0,1,2,4].includes(index),
-    group:index===0?'Quản trị':index===3?'Theo dõi':index===7?'Nghiệp vụ':undefined}))
+    group:index===0?'Quản trị':index===3?'Theo dõi':index===7?'Nghiệp vụ':index===10?'Tư vấn':undefined}))
   return <Shell account={account} busy={busy} items={items} current={tabs[tab]} logout={logout}>
       <div className="line"><div><small>QUẢN TRỊ HỆ THỐNG</small><h1>{tabs[tab]}</h1></div>
       {scope && data?.companies.length?<label className="picker">Doanh nghiệp
@@ -155,7 +157,11 @@ export function Admin({logout,account}:{logout:()=>void,account:Account}){
         <input aria-label="Mật khẩu tạm" readOnly onFocus={e=>e.target.select()} value={issued.password}/>
         <button onClick={()=>setIssued(undefined)}>Đã lưu, đóng</button></article>}
       {data && <fieldset disabled={busy || !!issued}>
+        {tab===10&&<TrialsAdmin task={task} accounts={id=>navigate(1,id)}
+          grant={(url,body)=>mutate(url,body,'Đã cấp Trial 14 ngày. Lưu mật khẩu tạm và gửi riêng cho chủ doanh nghiệp.')}/>}
         {tab===0&&<>
+          {!!data.newTrials&&<button className="notice trial-notice" onClick={()=>navigate(10)}>
+            <Inbox/>{data.newTrials} yêu cầu tư vấn và dùng thử mới · Xem danh sách</button>}
           <div className="counters">{[
             ['Doanh nghiệp',data.companies.length],['Đang hoạt động',data.companies.filter(c=>status(c)==='Hoạt động').length],
             ['Khóa hoặc hết hạn',data.companies.filter(c=>status(c)!=='Hoạt động').length],['Tài khoản khách',data.users.length]

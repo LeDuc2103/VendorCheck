@@ -634,6 +634,73 @@ namespace VendorCheck.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("VendorCheck.Api.Data.TrialRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Company")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ConsentVersion")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Contact")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<string>("Interest")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN ('New','Contacted')");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("TrialRequests", t =>
+                        {
+                            t.HasCheckConstraint("valid_trial_request", "\"Status\" IN ('New','Contacted','Granted','Closed')\nAND (\"Status\"='Granted') = (\"TenantId\" IS NOT NULL)\nAND \"Interest\" IN ('Trial','Basic','Pro','Demo')\nAND \"Source\" IN ('direct','facebook','instagram','tiktok','chodev','linkedin','zalo')\nAND \"Email\"=lower(btrim(\"Email\")) AND length(\"Email\")>0 AND length(\"Phone\")>0\nAND length(btrim(\"Company\"))>0 AND length(btrim(\"Contact\"))>0 AND length(\"ConsentVersion\")>0");
+                        });
+                });
+
             modelBuilder.Entity("VendorCheck.Api.Data.Vendor", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -995,6 +1062,14 @@ namespace VendorCheck.Api.Migrations
                         .HasPrincipalKey("TenantId", "Code")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("VendorCheck.Api.Data.TrialRequest", b =>
+                {
+                    b.HasOne("VendorCheck.Api.Data.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("VendorCheck.Api.Data.Vendor", b =>

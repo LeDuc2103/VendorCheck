@@ -45,6 +45,10 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
   const result=await fetch('/api/v1/'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',
     headers,body,signal:options?.signal??AbortSignal.timeout(60000)}).catch(interrupted)
   if(!result.ok){
+    if(path==='trial-requests'&&result.status!==429)
+      throw Error(result.status===400?'Kiểm tra lại tên, email và số điện thoại.':'Chưa gửi được yêu cầu. Vui lòng thử lại hoặc liên hệ qua email.')
+    if(path.startsWith('admin/trial-requests/')&&result.status===409)
+      throw Error('Yêu cầu đã thay đổi, hoặc doanh nghiệp hay email đã tồn tại. Hãy tải lại và kiểm tra trước khi cấp Trial.')
     if(result.status===401) window.dispatchEvent(new Event('focus'))
     const errors:Record<number,string>={400:'Vui lòng kiểm tra lại dữ liệu đã nhập.',401:'Phiên đã kết thúc. Hãy đăng nhập lại.',
       403:'Bạn không có quyền thực hiện thao tác này.',404:'Không tìm thấy dữ liệu hoặc nhà thầu đã ngừng hoạt động.',

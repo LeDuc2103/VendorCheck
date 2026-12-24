@@ -1,4 +1,5 @@
 .auth-state,.auth{min-height:100vh;min-height:100dvh;display:grid}
+.auth-home{text-decoration:none}
 .auth-state{place-content:center;justify-items:center;gap:18px;padding:32px;text-align:center}
 .auth{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr auto;background:white}
 .auth-cover{

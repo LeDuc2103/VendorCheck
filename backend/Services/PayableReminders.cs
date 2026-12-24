@@ -84,6 +84,12 @@ public sealed class PayableReminders(VendorCheckDbContext db, OtpConfiguration c
 
     public async Task<ReminderResult?> Dispatch(CancellationToken ct)
     {
+        // Run the daily retention pass even when reminder email is not configured.
+        try { await db.ClearExpiredTrials(ct); }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Trial request cleanup failed ({Kind})", e.GetType().Name);
+        }
         var sender = Sender();
         if (sender == null) return null;
         var today = AccessScope.Today;

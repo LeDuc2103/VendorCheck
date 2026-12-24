@@ -28,8 +28,23 @@ export function fixture(){
   window.checks=0
   window.checkTimes=[]
   window.watches=0
+  const lead={id:'trial',company:name,contact:'Khách thử nghiệm',email:'demo@example.invalid',phone:'+12025550101',createdAt:new Date().toISOString(),
+    source:'facebook',interest:'Trial',status:'New',tenantId:null}
   window.fetch=async(path,options={})=>{
     const url=path.replace('/api/v1/','').split('?')[0]
+    if(url==='trial-requests'){
+      window.writes.push({url,data:JSON.parse(options.body)})
+      if(window.writes.length===1)return new Response('',{status:429})
+      return Response.json({received:true},{status:202})
+    }
+    if(url==='admin/trial-requests')return Response.json({items:[lead],counts:[{source:lead.source,status:lead.status,count:1}]})
+    if(url==='admin/trial-requests/trial'){
+      const data=JSON.parse(options.body)
+      if(data.from!==lead.status)return new Response('',{status:409})
+      if(data.action==='Grant')return Response.json({email:lead.email,tenantId:'sample',password:'test-only'})
+      lead.status=data.action
+      return Response.json({status:lead.status})
+    }
     if(role==='guest'&&url==='auth/login'){
       const body=JSON.parse(options.body)
       if(!body.newPassword)return new Response('',{status:428})
@@ -93,7 +108,7 @@ export function fixture(){
             nextCheckAt:params.has('resume')?new Date(Date.parse(order.createdAt)+1200).toISOString():null}:null})
     }
     if(url==='admin')return Response.json({today,companies:[{tenantId:'sample',name,accessUntil:'2027-06-30',plan:'Pro',isBlocked:false}],
-      events:[],methods:[],users:[{...user,tenantId:'sample',email:'demo@example.invalid',workRole:'Owner'}],plans})
+      events:[],newTrials:lead.status==='New'?1:0,methods:[],users:[{...user,tenantId:'sample',email:'demo@example.invalid',workRole:'Owner'}],plans})
     if(url==='reconciliations'||url.endsWith('/data'))return Response.json(catalog)
     if(url.endsWith('/costs'))return Response.json(runs.map(r=>({...r,factory:'96000000',invoiced:'97000000',higher:'1000000',lower:'0'})))
     if(url.endsWith('/approval')){

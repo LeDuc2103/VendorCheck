@@ -1,4 +1,11 @@
 .admin fieldset{border:0;padding:0;margin:0;min-width:0}
+.trial-inbox{overflow-wrap:anywhere}
+.admin .trial-notice{white-space:normal;text-align:left;max-width:100%}
+.trial-inbox .buttons{flex-wrap:wrap;margin-top:12px}
+.trial-inbox .buttons a{color:#006f63;min-width:0}
+.trial-inbox .record{margin:16px 0}
+.trial-inbox .counters article{margin:14px 0 0}
+.trial-inbox h2{display:block;margin:8px 0}
 .admin article,.admin aside,.admin .notice{margin:20px 0}
 .admin h2+p,.admin main>.line{margin-bottom:18px}
 .admin .counters{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}

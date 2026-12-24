@@ -21,6 +21,7 @@ public sealed partial class VendorCheckDbContext(DbContextOptions<VendorCheckDbC
     protected override void OnModelCreating(ModelBuilder model)
     {
         ConfigureSubscriptions(model);
+        ConfigureTrials(model);
         var tenant = model.Entity<Tenant>();
         tenant.HasKey(t => t.TenantId);
         tenant.Property(t => t.TenantId).ValueGeneratedNever();

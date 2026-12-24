@@ -1,5 +1,6 @@
 import {actionsFor,latestRuns,settlement,type ReviewInfo} from '../frontend/approval.ts'
 import {vietQR} from '../frontend/subscription.ts'
+import {channel,sources} from '../frontend/trials.ts'
 import {overview} from '../frontend/overview.ts'
 import type {Run} from '../frontend/api.ts'
 import {costSeries,parseThreshold,type Cost} from '../frontend/costs.ts'
@@ -9,6 +10,15 @@ import {payableReport,versionReport} from '../frontend/excel.ts'
 import ExcelJS from 'exceljs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+
+test('nguồn đăng ký chỉ giữ tên kênh, bỏ đường dẫn và thông tin ngoài danh sách',()=>{
+  for(const key of Object.keys(sources))assert.equal(channel('?utm_source='+key.toUpperCase(),''),key)
+  assert.equal(channel('?utm_source=facebook','https://chodev.pro/p/sample'),'facebook')
+  assert.equal(channel('','https://l.instagram.com/?tracking=private'),'instagram')
+  assert.equal(channel('?utm_source=unlisted','https://chodev.pro/p/sample'),'chodev')
+  assert.equal(channel('','https://notfacebook.com/'),'direct')
+  assert.equal(channel('?utm_source=constructor','invalid'),'direct')
+})
 
 test('VietQR chuyển khoản động giữ số 0 đầu, tiền, nội dung và CRC16',()=>{
   const code='VCK0123456789ABCDEF'

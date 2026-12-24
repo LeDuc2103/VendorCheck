@@ -4,6 +4,18 @@ Dùng Node.js 24 và .NET SDK 10. Trên Windows, nhấn đúp `start.bat` hoặc
 
 Xem [quy trình từng vai trò và cấu hình .env](../README.md). Các lệnh chạy từ thư mục gốc. Ví dụ bên dưới dùng tên tệp mặc định.
 
+## Khách tiềm năng
+
+Khách chưa đăng nhập có thể chọn **Dùng thử 14 ngày**, **Đặt lịch demo** hoặc yêu cầu báo giá Basic, Pro. Biểu mẫu nhận tên doanh nghiệp, người liên hệ, email và số điện thoại khi khách đồng ý. Gửi biểu mẫu chưa cấp quyền đăng nhập, chưa đặt giờ hẹn và chưa gửi OTP. Nếu cùng email còn yêu cầu mới hoặc đã liên hệ, hệ thống giữ bản đầu tiên.
+
+1. Đăng nhập Admin bằng OTP. Mở **Khách tiềm năng** hoặc bấm thông báo yêu cầu mới trong **Doanh nghiệp**. Lọc theo nguồn hoặc trạng thái. Mỗi trang hiển thị tối đa 20 yêu cầu.
+2. Xác minh tên nhà máy, người có quyền nhận tài khoản và email, điện thoại qua kênh khách đồng ý. Với yêu cầu demo, hẹn giờ và dùng dữ liệu mẫu. Bấm **Đánh dấu đã liên hệ** để theo dõi.
+3. Khi khách đồng ý dùng thử, chọn **Duyệt và cấp Trial**. Hệ thống tạo doanh nghiệp cùng một tài khoản Chủ doanh nghiệp, miễn phí 14 ngày gồm ngày cấp theo giờ Việt Nam. Lưu mật khẩu tạm ngay khi hiển thị và chuyển riêng qua kênh đã xác minh. Chủ doanh nghiệp nhập mật khẩu tạm, đặt mật khẩu mới rồi xác minh OTP theo hướng dẫn trên màn hình.
+4. Nếu tên doanh nghiệp hoặc email đã có, kiểm tra trong **Doanh nghiệp** và **Tài khoản** trước khi xử lý tiếp. Không giao tài khoản đã tồn tại cho người mới chỉ dựa vào thông tin gửi qua biểu mẫu. Nếu không tiếp tục, chọn **Đóng yêu cầu**. Yêu cầu đã đóng không thể duyệt.
+5. Khi khách yêu cầu xóa, xác minh đúng người rồi bấm **Xóa yêu cầu**. Việc này giữ nguyên doanh nghiệp và tài khoản đã cấp. Yêu cầu hết hiệu lực sau 90 ngày kể từ lúc gửi. Hệ thống dọn khi chạy lịch nhắc hằng ngày hoặc mở danh sách. Bản sao lưu có thể chứa dữ liệu cũ, cần đối chiếu lại các yêu cầu xóa sau khi phục hồi.
+
+Trang công khai ghi **Liên hệ báo giá** cho Basic và Pro. Kiểm tra giá đang mở bán trong **Gói dịch vụ** trước khi báo cho khách. Dùng [liên kết từng kênh](marketing/README.md) để phân biệt nguồn. Hệ thống lưu tên kênh hợp lệ từ `utm_source` hoặc trang giới thiệu, mặc định là **Trực tiếp / khác**.
+
 ## OTP cho admin và khách
 
 1. Trước lần đăng nhập đầu tiên, mở [otp.bat](../otp.bat) bằng tài khoản Windows chạy VendorCheck. Chọn **1** cho Gmail, **2** cho SMS Twilio hoặc **3** cho cả hai. Nhập thông tin gửi và nơi nhận mã admin, sau đó gõ `LUU`. Xem [cài đặt OTP và xử lý lỗi](otp.md).
@@ -125,6 +137,7 @@ Khi sửa nghiệp vụ đối soát, chạy lại cả hai bộ kiểm thử. D
 
 ## Backend ASP.NET Core 10
 
+- Biểu mẫu công khai gọi `POST /api/v1/trial-requests`. Phản hồi 202 giống nhau cho yêu cầu hợp lệ và email đang chờ để giữ kín thông tin liên hệ. API giới hạn 20 lượt mỗi phút trên mỗi tiến trình. Khi gặp 429, chờ rồi thử lại. Chỉ Admin đã xác minh OTP có thể xem `GET /api/v1/admin/trial-requests` và xử lý qua `POST /api/v1/admin/trial-requests/{id}`. Mã 409 khi duyệt yêu cầu có thể do trạng thái đã thay đổi hoặc trùng tên doanh nghiệp, email.
 - API chỉ lắng nghe ở https://127.0.0.1:5189. Mở [/api/health](https://127.0.0.1:5189/api/health) để kiểm tra. Vite chuyển tiếp các đường dẫn `/api/` từ cổng 5187.
 - Giao diện cần API và PostgreSQL để xác thực. Có thể chạy `npm.cmd run dev:web` khi đã khởi động API riêng. Nút lưu gửi các dòng đã chuẩn hóa tới API và giữ tệp gốc tại trình duyệt. Nó kiểm tra lại tài khoản khi mở trang, khi quay lại cửa sổ và mỗi 10 giây trong phiên.
 - `POST /api/v1/auth/login` nhận email và password. Mã 428 yêu cầu đổi mật khẩu tạm qua newPassword. Mã 202 trả danh sách kênh đã che địa chỉ. Gửi tiếp cùng thông tin và channel (email hoặc sms) để lấy challengeId. Ở bước xác nhận gửi challengeId và code thay cho channel. API tự xác định nơi nhận. Máy chủ chỉ cấp cookie HttpOnly, Secure, SameSite Strict khi hoàn tất mọi bước. Phiên tối đa 8 giờ. `GET /api/v1/auth/me` kiểm tra phiên. `POST /api/v1/auth/logout` tăng phiên bản phía máy chủ và gỡ cookie.
@@ -161,7 +174,7 @@ Cụm PostgreSQL riêng chỉ lắng nghe trên `127.0.0.1:55432`, database `ven
 ### Máy đã cài
 
 - `start.bat` khởi động lại cụm nếu thư mục dữ liệu đã tồn tại, sau đó chạy API và Vite. Khi đóng ứng dụng, PostgreSQL vẫn chạy. Dùng PowerShell ở gốc dự án để dừng riêng cụm này bằng `powershell.exe -NoProfile -File backend/local-db.ps1 stop` hoặc mở lại bằng `powershell.exe -NoProfile -File backend/local-db.ps1 start`.
-- [Kiểm tra database](https://127.0.0.1:5189/api/health/database) kiểm tra kết nối bằng quyền ứng dụng và truy cập cấu trúc của 16 bảng ứng dụng. Nếu mất kết nối, API này trả 503. [Kiểm tra tiến trình](https://127.0.0.1:5189/api/health) hoạt động độc lập.
+- [Kiểm tra database](https://127.0.0.1:5189/api/health/database) kiểm tra kết nối bằng quyền ứng dụng và truy cập cấu trúc của 17 bảng ứng dụng. Nếu mất kết nối, API này trả 503. [Kiểm tra tiến trình](https://127.0.0.1:5189/api/health) hoạt động độc lập.
 - `powershell.exe -NoProfile -File backend/local-db.ps1 test` chạy `tests/database.sql` bằng tài khoản ứng dụng trong giao dịch rollback. Dữ liệu giả kiểm tra phạm vi tenant, khóa ngoại ghép, mã trùng, độ chính xác giờ và đánh số phiên bản.
 - Khi cần xem cấu trúc trong psql, dùng tài khoản ứng dụng. Lệnh sau chỉ đặt đường dẫn file xác thực trong phiên PowerShell hiện tại.
 

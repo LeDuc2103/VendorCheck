@@ -1665,3 +1665,91 @@ test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',as
     })
   })
 })
+
+test('yêu cầu dùng thử · quyền riêng tư, nguồn khách, duyệt một lần, xóa và hết hạn',async()=>{
+  const route='trial-requests',list='admin/'+route
+  const sample={company:'Nhà máy thử nghiệm',contact:'Khách mẫu',phone,email:crypto.randomUUID()+'@example.invalid',
+    source:'chodev',interest:'Trial',consent:true}
+  const send=(changes={})=>request(route,'',{...sample,...changes},202)
+  const query=async(suffix='')=>(await request(list+suffix,admin)).json()
+  const act=(id:string,action:string,from='New',code=200)=>request(list+'/'+id,admin,{action,from},code)
+  for(const change of [{consent:false},{company:' '},{phone:'123'},{email:'x'},{source:'https://example.invalid'},{status:'Granted'}])
+    await request(route,'',{...sample,...change},400)
+  await request(list,'',undefined,401)
+  const messages=delivery.messages.length
+  await send({website:'filled'})
+  assert.equal((await query()).items.length,0)
+  for(const response of await Promise.all([send(),send({email:sample.email.toUpperCase()})]))
+    assert.deepEqual(await response.json(),{received:true})
+  assert.equal(delivery.messages.length,messages)
+  const inbox=await query('?status=New&source=chodev')
+  assert.equal((await (await request('admin',admin)).json()).newTrials,1)
+  assert.equal(inbox.items.length,1)
+  const lead=inbox.items[0]
+  assert.equal(lead.email,sample.email)
+  assert.equal(lead.phone,'+84901234567')
+  assert.equal(lead.tenantId,null)
+  assert.equal((await query('?source=tiktok')).items.length,0)
+  await act(lead.id,'Contacted')
+  await act(lead.id,'Grant','New',409)
+  const grant=()=>fetch(api+'/v1/'+list+'/'+lead.id,{method:'POST',headers:{...headers(),Cookie:admin},
+    body:JSON.stringify({from:'Contacted',action:'Grant'})})
+  const approvals=await Promise.all([grant(),grant()])
+  assert.deepEqual(approvals.map(r=>r.status).sort(),[200,409])
+  const result=await approvals.find(r=>r.status===200)!.json()
+  const data=await (await request('admin',admin)).json()
+  const tenant=data.companies.find((c:any)=>c.tenantId===result.tenantId)
+  assert.equal(tenant.plan,'Trial')
+  assert.equal(Date.parse(tenant.accessUntil)-Date.parse(data.today),13*86400000)
+  assert.equal(data.users.filter((u:any)=>u.tenantId===tenant.tenantId).length,1)
+  assert.equal(data.users.find((u:any)=>u.email===lead.email).workRole,'Owner')
+  assert.equal(data.newTrials,0)
+  const owner=await login(sample.email,result.password,crypto.randomUUID())
+  await request(list,owner,undefined,403)
+  await request(list+'/'+lead.id,owner,{action:'Delete',from:'Granted'},403)
+  await act(lead.id,'Delete','Granted')
+  assert.equal((await query()).items.length,0)
+  await request('auth/me',owner)
+  await send({email:crypto.randomUUID()+'@example.invalid'})
+  const other=(await query()).items[0]
+  await act(other.id,'Grant','New',409)
+  await act(other.id,'Delete')
+  await send({company:'Khách hỏi giá',interest:'Basic',source:'facebook'})
+  const quote=(await query()).items[0]
+  await act(quote.id,'Grant','New',409)
+  await act(quote.id,'Closed')
+  await act(quote.id,'Grant','Closed',409)
+  await act(quote.id,'Delete','Closed')
+  const repeat=crypto.randomUUID()+'@example.invalid'
+  await send({email:repeat})
+  await send({email:crypto.randomUUID()+'@example.invalid'})
+  const aged=(await query()).items
+  assert.equal(aged.length,2)
+  const [old,second]=aged.map((x:{id:string})=>x.id)
+  for(const id of [old,second])assert.match(id,/^[a-f0-9-]{36}$/)
+  execFileSync('psql',['-X','-w','-qAt','-h','127.0.0.1','-p','55432','-U','vendorcheck_owner','-d',process.env.VC_TEST_DATABASE!,'-v','ON_ERROR_STOP=1'],
+    {input:`BEGIN;
+      CREATE POLICY test_age ON "TrialRequests" TO vendorcheck_owner USING ("Id" IN ('${old}','${second}'));
+      UPDATE "TrialRequests" SET "CreatedAt"=now()-interval '91 days' WHERE "Id" IN ('${old}','${second}');
+      DROP POLICY test_age ON "TrialRequests"; COMMIT;`})
+  await act(old,'Grant','New',404)
+  // The public form can accept a new request even before the daily purge.
+  await send({email:repeat,source:'instagram'})
+  const fresh=(await query()).items
+  assert.equal(fresh.length,1)
+  assert.equal(fresh[0].email,repeat)
+  assert.equal(fresh[0].source,'instagram')
+  await act(old,'Delete','New',404)
+  await act(second,'Delete','New',404)
+  await act(fresh[0].id,'Delete')
+
+  const company='Xưởng '+crypto.randomUUID()
+  const variant=company.toUpperCase().normalize('NFD').replace(' ','  ')
+  await Promise.all([company,variant].map(name=>send({company:name,email:crypto.randomUUID()+'@example.invalid'})))
+  const concurrent=(await query()).items
+  assert.equal(concurrent.length,2)
+  const replies=await Promise.all(concurrent.map(({id}:{id:string})=>fetch(api+'/v1/'+list+'/'+id,{
+    method:'POST',headers:{...headers(),Cookie:admin},body:JSON.stringify({from:'New',action:'Grant'})})))
+  assert.deepEqual(replies.map(r=>r.status).sort(),[200,409])
+  assert.equal((await query('?status=Granted')).items.length,1)
+})

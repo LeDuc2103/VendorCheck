@@ -10,6 +10,12 @@ Nếu một nhà thầu kê cao 10.000 đ cho người thứ nhất và kê th�
 
 > VendorCheck chạy cục bộ trên Windows hoặc trên Vercel với Neon Postgres. Dùng dữ liệu giả hoặc đã ẩn danh khi thử. Kế toán ghi nhận khoản đã trả bên ngoài ứng dụng. VendorCheck chưa chuyển tiền qua ngân hàng.
 
+## Trang giới thiệu và dùng thử
+
+Khách chưa đăng nhập mở trang chủ để xem video, chọn từng mã trong kỳ mẫu hoặc đăng ký tư vấn. [Đăng nhập](https://vendorcheck-theta.vercel.app/#dang-nhap) vẫn dùng tài khoản Admin cấp và OTP. Khách đã có phiên hợp lệ vào thẳng khu vực làm việc.
+
+**Khách tiềm năng** trong Admin cho phép lọc nguồn, đánh dấu đã liên hệ, duyệt Trial 14 ngày, đóng hoặc xóa yêu cầu. Bấm duyệt sau khi đã xác minh đúng người đại diện. Xem [quy trình xử lý](docs/van-hanh.md#khách-tiềm-năng) và [bộ nội dung giới thiệu](docs/marketing/README.md).
+
 ## Một kỳ đối soát diễn ra thế nào?
 
 ```mermaid

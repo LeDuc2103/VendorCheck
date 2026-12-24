@@ -17,6 +17,18 @@ BEGIN
     END IF;
 
     PERFORM set_config('vendorcheck.tenant_id', a::text, true);
+    PERFORM set_config('vendorcheck.trial_form','on',true);
+    INSERT INTO "TrialRequests" ("Id","Company","Contact","Email","Phone","Source","Interest","Status","ConsentVersion","CreatedAt")
+      SELECT gen_random_uuid(),'Sample','Test',gen_random_uuid()::text||'@example.invalid','+12025550101',
+             'direct','Trial','New','2026-12-24',now()-age FROM (VALUES (interval '91 days'),(interval '89 days')) t(age);
+    IF EXISTS(SELECT 1 FROM "TrialRequests") THEN RAISE EXCEPTION 'Contact information visible outside console'; END IF;
+    UPDATE "TrialRequests" SET "Status"='Closed';
+    IF FOUND THEN RAISE EXCEPTION 'Non-admin changed a lead'; END IF;
+    DELETE FROM "TrialRequests";
+    IF FOUND THEN RAISE EXCEPTION 'Non-admin deleted a lead'; END IF;
+    PERFORM set_config('vendorcheck.trial_cleanup','on',true);
+    IF EXISTS(SELECT FROM "TrialRequests" WHERE "CreatedAt">now()-interval '90 days') THEN RAISE EXCEPTION 'Retention scope too wide'; END IF;
+    PERFORM set_config('vendorcheck.trial_cleanup','off',true);
     INSERT INTO "Tenants" VALUES (a, 'Test A');
     IF (SELECT count(*) FROM "PlanPrices") <> 8 THEN RAISE EXCEPTION 'Price catalogue missing'; END IF;
     UPDATE "PlanPrices" SET "Amount"=9;

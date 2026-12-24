@@ -83,7 +83,8 @@ function Read-Archive([string]$Path) {
 function Assert-Database([string]$db) {
     $check = @"
 WITH schema_version AS (
- SELECT EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261215081223_VendorPricing') AS pricing,
+ SELECT EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261224033337_TrialRequests') AS trials,
+        EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261215081223_VendorPricing') AS pricing,
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261216012218_ApprovalFlow') AS approvals,
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261217044434_VendorPayables') AS payables,
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261217064439_CloudRuntime') AS cloud,
@@ -91,7 +92,12 @@ WITH schema_version AS (
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261218060943_PayableReminders') AS reminders,
         EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId"='20261222083725_SubscriptionBilling') AS billing
 )
-SELECT count(*) = (CASE WHEN (SELECT billing FROM schema_version) THEN 16 WHEN (SELECT reversals FROM schema_version) THEN 13 WHEN (SELECT cloud FROM schema_version) THEN 12 WHEN (SELECT payables FROM schema_version) THEN 10 WHEN (SELECT approvals FROM schema_version) THEN 8 WHEN (SELECT pricing FROM schema_version) THEN 7 ELSE 6 END)
+SELECT count(*) = (CASE WHEN (SELECT trials FROM schema_version) THEN 17 WHEN (SELECT billing FROM schema_version) THEN 16 WHEN (SELECT reversals FROM schema_version) THEN 13 WHEN (SELECT cloud FROM schema_version) THEN 12 WHEN (SELECT payables FROM schema_version) THEN 10 WHEN (SELECT approvals FROM schema_version) THEN 8 WHEN (SELECT pricing FROM schema_version) THEN 7 ELSE 6 END)
+ AND (NOT (SELECT trials FROM schema_version) OR (
+    EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('public."TrialRequests"') AND relforcerowsecurity)
+    AND (SELECT count(*)=4 FROM pg_policies WHERE schemaname='public' AND tablename='TrialRequests'
+           AND policyname IN ('trial_intake','trial_admin_read','trial_admin_update','trial_remove'))
+ ))
  AND (NOT (SELECT reminders FROM schema_version) OR (
     EXISTS (SELECT FROM pg_policies WHERE schemaname='public' AND tablename='Users' AND policyname='reminder_scan' AND roles=ARRAY['vendorcheck_owner']::name[])
     AND (SELECT count(*)=4 FROM information_schema.columns
@@ -105,7 +111,7 @@ SELECT count(*) = (CASE WHEN (SELECT billing FROM schema_version) THEN 16 WHEN (
          AND NOT has_function_privilege('public',oid,'EXECUTE'))
  ))
  AND bool_and(rowsecurity) FROM pg_tables WHERE schemaname='public'
- AND tablename IN ('Users','Tenants','Vendors','ReconciliationRuns','ReconciliationRows','AdminEvents','VendorContracts','ApprovalEvents','VendorPayables','VendorPayments','VendorPaymentReversals','DataProtectionKeys','OtpChallenges','PlanPrices','SubscriptionOrders','SubscriptionReceipts');
+ AND tablename IN ('Users','Tenants','Vendors','ReconciliationRuns','ReconciliationRows','AdminEvents','VendorContracts','ApprovalEvents','VendorPayables','VendorPayments','VendorPaymentReversals','DataProtectionKeys','OtpChallenges','PlanPrices','SubscriptionOrders','SubscriptionReceipts','TrialRequests');
 "@
     $ok = $check | psql @pg -X -Atq -d $db -v ON_ERROR_STOP=1
     if ($LASTEXITCODE -or $ok -ne 't') { throw 'Check application tables, RLS and reminder permissions.' }

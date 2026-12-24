@@ -16,6 +16,7 @@ export async function browserServer(script){
     if(!/^[\w.-]+\.(css|js|svg)$/.test(name))continue
     files.set('/assets/'+name,[types[name.split('.').at(-1)],readFileSync('dist/assets/'+name)])
   }
+  files.set('/vendorcheck-demo.mp4',['video/mp4',readFileSync('dist/vendorcheck-demo.mp4')])
   files.set('/',['text/html',html.replace('</body>',()=>'<script>'+script+'</script></body>')])
   const server=createServer((req,res)=>{
     // Chrome's headless window can clamp the viewport. A same-origin frame gives exact CSS widths.
@@ -29,7 +30,8 @@ export async function browserServer(script){
     }
     const file=files.get(req.url.split('?')[0])
     if(!file)return res.writeHead(404).end()
-    res.writeHead(200,{'Content-Type':file[0]+'; charset=utf-8'}).end(file[1])
+    res.writeHead(200,{'Content-Type':file[0]==='video/mp4'?file[0]:file[0]+'; charset=utf-8',
+      'Content-Length':Buffer.byteLength(file[1])}).end(file[1])
   })
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve))
   return {

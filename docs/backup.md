@@ -21,7 +21,11 @@ powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 now
 powershell.exe -NoProfile -NonInteractive -File backend\backup.ps1 verify
 ```
 
-`verify` đọc bản gần nhất, khôi phục bằng một giao dịch trên database riêng và kiểm tra có đúng một tài khoản Admin. Từ migration `20261222083725_SubscriptionBilling`, công cụ kiểm tra 16 bảng ứng dụng gồm bảng giá, đơn hàng và biên nhận. Ở mốc `20261217095128_PaymentReversals`, công cụ kiểm tra 13 bảng ứng dụng có Row Level Security, gồm cả `VendorPaymentReversals` lưu yêu cầu đảo và `VendorPayments` lưu các đợt thanh toán cùng bút toán đảo. Với bản sao cũ, công cụ tự nhận diện mốc 12 bảng (CloudRuntime), 10 bảng (công nợ), 8 bảng (phê duyệt), 7 bảng (hợp đồng) hoặc 6 bảng ban đầu. Sau đó công cụ dọn đúng database tạm. Muốn chỉ định bản cũ, thêm `-Archive` và tên file trong thư mục sao lưu.
+`verify` đọc bản gần nhất, khôi phục bằng một giao dịch trên database riêng và kiểm tra có đúng một tài khoản Admin. Từ migration `20261224033337_TrialRequests`, công cụ kiểm tra 17 bảng ứng dụng, gồm cả yêu cầu tư vấn và dùng thử. Ở mốc `20261222083725_SubscriptionBilling`, công cụ kiểm tra 16 bảng ứng dụng gồm bảng giá, đơn hàng và biên nhận. Ở mốc `20261217095128_PaymentReversals`, công cụ kiểm tra 13 bảng ứng dụng có Row Level Security, gồm cả `VendorPaymentReversals` lưu yêu cầu đảo và `VendorPayments` lưu các đợt thanh toán cùng bút toán đảo. Với bản sao cũ, công cụ tự nhận diện mốc 12 bảng (CloudRuntime), 10 bảng (công nợ), 8 bảng (phê duyệt), 7 bảng (hợp đồng) hoặc 6 bảng ban đầu. Sau đó công cụ dọn đúng database tạm. Muốn chỉ định bản cũ, thêm `-Archive` và tên file trong thư mục sao lưu.
+
+Từ mốc `TrialRequests`, cả hai quy trình phục hồi đều kiểm tra bốn chính sách của bảng mới và việc bắt buộc áp dụng phân quyền theo dòng. Khi có kết nối ứng dụng, bước thử phục hồi Neon còn xác minh vai trò ứng dụng chưa đăng nhập không đọc được yêu cầu nào.
+
+Khi phục hồi, rà soát các yêu cầu đã được xóa sớm sau ngày sao lưu để tránh liên hệ lại. Mở **Khách tiềm năng** bằng tài khoản Admin để dọn các yêu cầu đã quá 90 ngày trước khi sử dụng danh sách.
 
 Với bản sao từ `20261218060943_PayableReminders`, `verify` còn kiểm tra bốn cột nhắc hạn trên `Users`, quyền cập nhật của ứng dụng, phạm vi chính sách `reminder_scan` và quyền thực thi hai hàm chọn người nhận. Khi khôi phục, cả lựa chọn nhận thư và ngày đã thử gửi cũng trở về thời điểm sao lưu. Trước khi mở lại lịch, đối chiếu thời điểm sao lưu với lần gửi gần nhất để tránh gửi lặp.
 

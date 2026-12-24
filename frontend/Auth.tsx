@@ -1,6 +1,7 @@
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react'
 import {ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Smartphone} from 'lucide-react'
 import {SignInHelp} from './AdminContact.tsx'
+import {Landing} from './Landing.tsx'
 import {Brand,Copyright} from './Shell.tsx'
 import type {OtpMethod,OtpSent} from './api.ts'
 import type {WorkRole} from './approval.ts'
@@ -24,6 +25,17 @@ export function AuthGate({children}:{children:(account:Account, logout:()=>void)
   const [message,setMessage]=useState('')
   const [retry,setRetry]=useState(0)
   const [payment,setPayment]=useState('')
+  const [login,setLogin]=useState(()=>location.hash==='#dang-nhap')
+  useEffect(()=>{
+    function navigate(){
+      const show=location.hash==='#dang-nhap'
+      setLogin(show)
+      if(!show)setMessage('')
+      if(show||location.hash==='#trang-chu')window.scrollTo(0,0)
+    }
+    window.addEventListener('hashchange',navigate)
+    return ()=>window.removeEventListener('hashchange',navigate)
+  },[])
 
   useEffect(()=>{
     const controller=new AbortController()
@@ -81,6 +93,7 @@ export function AuthGate({children}:{children:(account:Account, logout:()=>void)
     }catch{setMessage('Chưa đăng xuất được. Hãy kiểm tra kết nối và thử lại.')}
   }
 
+  if(!account&&!login&&!message&&(account===null||offline))return <Landing/>
   return <>
     {offline?<div className="auth-state" role="alert"><p>{unavailable}</p>
       <button className="primary" onClick={()=>setRetry(n=>n+1)}>Thử lại</button></div>:
@@ -153,7 +166,7 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
 
   return <div className="auth">
     <section className="auth-cover">
-      <Brand/>
+      <a className="auth-home" href="#trang-chu" aria-label="Về trang chủ VendorCheck"><Brand/></a>
       <div className="auth-intro">
         <h2>Đối soát chi phí<br/><strong>lao động thuê ngoài</strong></h2>
         <p>Kiểm tra chênh lệch, duyệt từng kỳ và theo dõi công nợ nhà thầu tại một nơi.</p>

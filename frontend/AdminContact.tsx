@@ -2,6 +2,7 @@ import {ArrowUpRight,Mail} from 'lucide-react'
 
 // Only public, fixed values belong here. Never include sign-in fields in a support link.
 const address='leduc2103@gmail.com'
+export const supportEmail=address
 const subject=encodeURIComponent('VendorCheck – Yêu cầu hỗ trợ')
 const compose='https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(address)+'&su='+subject
 

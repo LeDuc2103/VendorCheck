@@ -12,9 +12,10 @@ namespace VendorCheck.Api.Controllers;
 [ApiController, Authorize(Policy = "Console")]
 [Route("api/v1/admin")]
 [RequestSizeLimit(4096)]
-public sealed class AdminController(VendorCheckDbContext db, OtpService otp) : ControllerBase
+public sealed partial class AdminController(VendorCheckDbContext db, OtpService otp) : ControllerBase
 {
     private Account Actor => AuthController.Current(User);
+    private VendorCheckDbContext Database => db;
     private record Plan(string Name, int? Users, int? Vendors);
     private static readonly Plan[] Plans = [new("Trial", 2, 3), new("Basic", 5, 10), new("Pro", null, null)];
     public record PurgeInput([Required, MaxLength(200)] string Confirmation, [Required, Length(6,6)] string Code,
@@ -45,7 +46,9 @@ public sealed class AdminController(VendorCheckDbContext db, OtpService otp) : C
             .Select(u => new { u.UserId, u.TenantId, u.Email, u.Phone, u.WorkRole, u.IsBlocked, u.MustChangePassword }).ToArrayAsync();
         var events = await db.AdminEvents.OrderByDescending(e => e.CreatedAt).Take(100).ToArrayAsync();
         var actor = await db.Users.SingleAsync(u => u.UserId == Actor.UserId);
-        return Ok(new { today = AccessScope.Today, plans = Plans, companies, users, events, methods = otp.Methods(actor) });
+        var cutoff = DateTimeOffset.UtcNow.AddDays(-90);
+        var newTrials = await db.TrialRequests.CountAsync(x => x.Status == "New" && x.CreatedAt > cutoff);
+        return Ok(new { today = AccessScope.Today, plans = Plans, companies, users, events, newTrials, methods = otp.Methods(actor) });
     }
 
     private void Log(Guid tenantId, Guid targetId, string action, string? reason = null) =>
