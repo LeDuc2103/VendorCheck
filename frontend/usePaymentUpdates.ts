@@ -5,7 +5,7 @@ import type {Order} from './subscription.ts'
 // Only the authenticated catalogue can confirm payment. A watch response wakes
 // the page up, and an independent API lookup never blocks the webhook path.
 export function usePaymentUpdates(order:Order|undefined,api:boolean,review:boolean,
-  serverNow:string|undefined,refresh:()=>Promise<void>){
+  serverNow:string|undefined,nextCheckAt:string|null|undefined,refresh:()=>Promise<void>){
   const [checking,setChecking]=useState(false)
   const [notice,setNotice]=useState('')
   const manual=useRef<()=>void>(()=>{})
@@ -17,7 +17,10 @@ export function usePaymentUpdates(order:Order|undefined,api:boolean,review:boole
     let watchTimer:number|undefined,checkTimer:number|undefined
     let connection:AbortController|undefined
     const lifetime=new AbortController()
+    // Convert the server's deadline to a relative delay, even if the device clock
+    // is wrong. A manual refresh or tab switch must not restart a full interval.
     const age=order&&serverNow?Date.parse(serverNow)-Date.parse(order.createdAt):0
+    let due=nextCheckAt&&serverNow?Date.now()+Date.parse(nextCheckAt)-Date.parse(serverNow):0
     const code=order?.code
     async function reload(){
       if(closed||document.hidden)return
@@ -48,20 +51,36 @@ export function usePaymentUpdates(order:Order|undefined,api:boolean,review:boole
         }
       }
     }
+    function schedule(){
+      window.clearTimeout(checkTimer)
+      if(closed||document.hidden||!api||!code||checkingApi)return
+      const wait=due?due-Date.now():5000-age
+      checkTimer=window.setTimeout(()=>void check(),Math.max(0,wait))
+    }
     async function check(manualCheck=false){
       if(closed||document.hidden||checkingApi)return
       if(!api||!code){await reload();return}
+      if(Date.now()<due){
+        schedule()
+        if(manualCheck){
+          setNotice('Trang sẽ tự kiểm tra tiếp. Nếu đã chuyển tiền, vui lòng không chuyển lại.')
+          await reload()
+        }
+        return
+      }
       window.clearTimeout(checkTimer)
       checkingApi=true
       if(manualCheck){setChecking(true);setNotice('Đang kiểm tra giao dịch…')}
       try{
-        const {result}=await request<{result:string}>('subscriptions/check',{code},
+        const {result,retryAfterMs}=await request<{result:string,retryAfterMs?:number}>('subscriptions/check',{code},
           {signal:AbortSignal.any([lifetime.signal,AbortSignal.timeout(8000)])})
         if(closed)return
+        due=Date.now()+Math.max(100,retryAfterMs??5000)
         if(result==='refresh'||manualCheck)await reload()
         if(!closed&&manualCheck)setNotice(result==='unavailable'?'Chưa kết nối được SePay. Trang vẫn chờ xác nhận, vui lòng không chuyển lại.':
           'Chưa có xác nhận mới. Nếu đã chuyển tiền, vui lòng không chuyển lại.')
       }catch{
+        due=Date.now()+5000
         if(!closed&&manualCheck){
           setNotice('Chưa tra cứu được. Trang vẫn chờ thông báo từ SePay.')
           await reload()
@@ -70,7 +89,7 @@ export function usePaymentUpdates(order:Order|undefined,api:boolean,review:boole
         checkingApi=false
         if(!closed){
           setChecking(false)
-          if(!document.hidden)checkTimer=window.setTimeout(()=>void check(),31000)
+          schedule()
         }
       }
     }
@@ -89,7 +108,7 @@ export function usePaymentUpdates(order:Order|undefined,api:boolean,review:boole
     }
     if(!document.hidden&&code){
       void watch()
-      if(api)checkTimer=window.setTimeout(()=>void check(),Math.max(0,15000-age))
+      schedule()
     }
     document.addEventListener('visibilitychange',resume)
     window.addEventListener('focus',resume)

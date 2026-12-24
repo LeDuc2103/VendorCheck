@@ -22,6 +22,7 @@ public sealed class SePayClient(SePaySettings settings, ILogger<SePayClient> log
     };
     private readonly object gate = new();
     private DateTimeOffset available;
+    public DateTimeOffset RetryAt { get { lock (gate) return available; } }
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, MaxDepth = 10, AllowDuplicateProperties = false

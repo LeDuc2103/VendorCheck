@@ -26,6 +26,7 @@ export function fixture(){
     paymentCount:0,approvedAt:today,paidAt:r.state==='Paid'?today:null,lastPaidDate:null}))
   window.writes=[]
   window.checks=0
+  window.checkTimes=[]
   window.watches=0
   window.fetch=async(path,options={})=>{
     const url=path.replace('/api/v1/','').split('?')[0]
@@ -51,6 +52,10 @@ export function fixture(){
     }
     if(url==='subscriptions/check'){
       window.checks++
+      window.checkTimes.push(performance.now()-window.orderCreated)
+      if(params.has('auto')&&window.checks===1){
+        return Response.json(params.has('resume')?{result:'recent',retryAfterMs:700}:{result:'waiting',retryAfterMs:3000})
+      }
       if(params.has('manual')||params.has('auto')){
         window.paid=true
         return Response.json({result:'refresh'})
@@ -65,8 +70,11 @@ export function fixture(){
       }
       const data=JSON.parse(options.body)
       if(url==='admin/subscriptions/prices')Object.assign(prices.find(p=>p.months===data.months&&p.plan===data.plan),data)
-      if(url==='subscriptions/orders')order={...data,code:'VCK0123456789ABCDEF',status:'Pending',
-        createdAt:new Date(Date.now()-(params.has('auto')?14500:0)).toISOString(),expiresAt:new Date(Date.now()+1800000).toISOString()}
+      if(url==='subscriptions/orders'){
+        window.orderCreated=performance.now()
+        order={...data,code:'VCK0123456789ABCDEF',status:'Pending',
+          createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+1800000).toISOString()}
+      }
       if(url.endsWith('/cancel'))order.status='Cancelled'
       window.writes.push({url,data})
       return Response.json({state:'Approved'})
@@ -81,7 +89,8 @@ export function fixture(){
       }
       return Response.json({tenantRevision:0,plan:user.plan,prices,accessUntil:user.accessUntil,now:new Date().toISOString(),today,
         configured:!params.has('disabled'),reconcile:params.has('manual')||params.has('auto'),orders:order?[order]:[],checkout:order?.status==='Pending'?
-          {code:order.code,bank:'DemoBank',bin:'000000',accountNumber:'0000000000',holder:'DEMO TEST'}:null})
+          {code:order.code,bank:'DemoBank',bin:'000000',accountNumber:'0000000000',holder:'DEMO TEST',
+            nextCheckAt:params.has('resume')?new Date(Date.parse(order.createdAt)+1200).toISOString():null}:null})
     }
     if(url==='admin')return Response.json({today,companies:[{tenantId:'sample',name,accessUntil:'2027-06-30',plan:'Pro',isBlocked:false}],
       events:[],methods:[],users:[{...user,tenantId:'sample',email:'demo@example.invalid',workRole:'Owner'}],plans})

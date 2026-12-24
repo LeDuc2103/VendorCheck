@@ -1,7 +1,7 @@
 export type Price={plan:string,months:number,amount:number|null,revision:number,until?:string|null}
 export type Order={code:string,plan:string,months:number,amount:number,status:string,createdAt:string,
   expiresAt:string,paidAt:string|null,accessUntil:string|null}
-export type Checkout={code:string,bank:string,bin:string,accountNumber:string,holder:string}
+export type Checkout={code:string,bank:string,bin:string,accountNumber:string,holder:string,nextCheckAt?:string|null}
 export type Catalogue={tenantRevision:number,plan:string,accessUntil:string|null,now:string,today:string,configured:boolean,reconcile?:boolean,
   prices:Price[],orders:Order[],checkout:Checkout|null}
 

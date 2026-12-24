@@ -14,6 +14,11 @@ public sealed class SubscriptionStatusController(VendorCheckDbContext db, SePayS
 {
     public record Input([Required, RegularExpression("^VCK[A-F0-9]{16}$")] string Code);
 
+    private IActionResult WaitUntil(string result, DateTimeOffset next) => Ok(new
+    {
+        result, retryAfterMs = Math.Max(0, (int)Math.Ceiling((next - DateTimeOffset.UtcNow).TotalMilliseconds))
+    });
+
     [HttpPost("watch")]
     public async Task<IActionResult> Watch(Input input, CancellationToken token)
     {
@@ -36,6 +41,7 @@ public sealed class SubscriptionStatusController(VendorCheckDbContext db, SePayS
         if (!settings.ApiReady) return Ok(new { result = "disabled" });
 
         SubscriptionOrder? order;
+        DateTimeOffset next;
         await using (var tx = await db.Database.BeginTransactionAsync(token))
         {
             await db.SetTenant(actor.TenantId);
@@ -46,17 +52,42 @@ public sealed class SubscriptionStatusController(VendorCheckDbContext db, SePayS
             if (!settings.Matches(order) || order.TenantRevision != actor.TenantRevision ||
                 SubscriptionBilling.State(order, now) != "Pending") return Ok(new { result = "refresh" });
 
-            // Multiple tabs and separate servers compete for one durable check slot.
-            var next = now.AddSeconds(30);
+            if (order.NextCheckAt is { } due && due > now) return WaitUntil("recent", due);
+
+            // Claim one slot across tabs and instances. A repeat request must never
+            // move the deadline forward. Time spent on the lookup counts toward the interval.
+            var age = (now - order.CreatedAt).TotalSeconds;
+            next = now.AddSeconds(age < 60 ? 3 : age < 180 ? 10 : 30);
             var claimed = await orders.Where(o => o.Status == "Pending" && o.ExpiresAt > now &&
                 (o.NextCheckAt == null || o.NextCheckAt <= now))
                 .ExecuteUpdateAsync(update => update.SetProperty(o => o.NextCheckAt, next), token);
-            if (claimed == 0) return Ok(new { result = "recent" });
+            if (claimed == 0)
+            {
+                var actual = await orders.Where(o => o.Status == "Pending")
+                    .Select(o => o.NextCheckAt).SingleOrDefaultAsync(token);
+                return actual.HasValue ? WaitUntil("recent", actual.Value) : Ok(new { result = "refresh" });
+            }
             await tx.CommitAsync(token);
         }
         var lookup = await client.Find(order, token);
-        if (lookup == null) return Ok(new { result = "unavailable" });
-        if (lookup.Payments.Count == 0) return Ok(new { result = "waiting" });
+        if (lookup == null)
+        {
+            // Share a longer provider backoff with other instances without overwriting
+            // a newer claim or holding a DB transaction while SePay is responding.
+            var retryAt = client.RetryAt;
+            if (retryAt > next)
+            {
+                await using var tx = await db.Database.BeginTransactionAsync(token);
+                await db.SetTenant(actor.TenantId);
+                await db.SubscriptionOrders.Where(o => o.TenantId == actor.TenantId && o.Code == input.Code &&
+                    o.Status == "Pending" && o.NextCheckAt == next)
+                    .ExecuteUpdateAsync(update => update.SetProperty(o => o.NextCheckAt, retryAt), token);
+                await tx.CommitAsync(token);
+                next = retryAt;
+            }
+            return WaitUntil("unavailable", next);
+        }
+        if (lookup.Payments.Count == 0) return WaitUntil("waiting", next);
         await payments.Record(order.Code, lookup.Payments, actor.TenantId, lookup.Ambiguous, token);
         return Ok(new { result = "refresh" });
     }

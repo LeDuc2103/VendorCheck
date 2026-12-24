@@ -94,10 +94,30 @@ async function scenario(sheet){
     if(!q('.qr-info [role=status]')?.textContent.includes('Đang chờ SePay')||q('.payment-success'))throw Error('Pending status')
     layouts('QR')
     const params=new URLSearchParams(location.search)
-    if(params.has('manual')||params.has('auto')){
-      if(params.has('manual'))click('.qr-info','Kiểm tra giao dịch')
+    if(params.has('manual')){
+      click('.qr-info','Kiểm tra giao dịch')
       await wait(()=>q('.payment-success'),'API reconciliation')
       if(window.checks!==1||q('.qr-checkout'))throw Error('Unexpected API checks')
+      return
+    }
+    if(params.has('auto')){
+      const resume=params.has('resume')
+      await wait(()=>window.checks===1,'first automatic lookup',600)
+      if(!resume){
+        await new Promise(resolve=>setTimeout(resolve,1000))
+        click('.qr-info','Kiểm tra giao dịch')
+        Object.defineProperty(document,'hidden',{value:true,configurable:true})
+        document.dispatchEvent(new Event('visibilitychange'))
+        await new Promise(resolve=>setTimeout(resolve,500))
+        delete document.hidden
+        document.dispatchEvent(new Event('visibilitychange'))
+        window.dispatchEvent(new Event('focus'))
+        click('.qr-info','Kiểm tra giao dịch')
+      }
+      await wait(()=>q('.payment-success'),'next automatic lookup',350)
+      const [first,second]=window.checkTimes
+      if(window.checks!==2||q('.qr-checkout')||Math.abs(first-(resume?1200:5000))>250||
+        Math.abs(second-first-(resume?700:3000))>250)throw Error('Unexpected schedule '+window.checkTimes)
       return
     }
     if(!expired){
@@ -275,7 +295,7 @@ test('giao diện VendorCheck theo vai trò tại 15 kích thước',async t=>{
   const script='('+fixture.toString()+')();('+scenario.toString()+')('+JSON.stringify(sheet)+').then(()=>parent.document.body.dataset.test="passed",e=>parent.document.body.dataset.test=e.message)'
   const server=await browserServer(script)
   t.after(server.close)
-  for(const role of ['guest','Owner','Reconciler','Accountant','Manager','Admin','Owner&expired=1','Owner&expired=1&disabled=1','Owner&manual=1','Owner&auto=1','Owner&offlineWatch=1']){
+  for(const role of ['guest','Owner','Reconciler','Accountant','Manager','Admin','Owner&expired=1','Owner&expired=1&disabled=1','Owner&manual=1','Owner&auto=1','Owner&auto=1&resume=1','Owner&offlineWatch=1']){
     await t.test(role,()=>checkBrowser(server,'width=390&height=844&long=1&role='+role,'1440,960'))
   }
 })

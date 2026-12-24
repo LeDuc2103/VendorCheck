@@ -1334,17 +1334,17 @@ test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',as
   }
   const vnDateTime=(ms:number)=>new Date(ms+7*3600000).toISOString().slice(0,19).replace('T',' ')
   // Exercise second 19 of a minute deterministically, even when the test starts at :00.
-  function setOrderTime(code:string,created:number){
+  function setOrderTime(code:string,created:number,tenantId=id){
     assert.match(code,/^VCK[A-F0-9]{16}$/)
-    assert.match(id,/^[a-f0-9-]{36}$/)
+    assert.match(tenantId,/^[a-f0-9-]{36}$/)
     const start=new Date(created).toISOString()
     // FORCE RLS also applies to the fixture owner. Scope this transaction to one test order.
     const result=execFileSync('psql',['-X','-w','-qAt','-h','127.0.0.1','-p','55432','-U','vendorcheck_owner','-d',process.env.VC_TEST_DATABASE!,'-v','ON_ERROR_STOP=1'],
       {encoding:'utf8',input:`BEGIN;
         CREATE POLICY test_order_time ON "SubscriptionOrders" TO vendorcheck_owner
-          USING ("Code"='${code}' AND "TenantId"='${id}' AND "Status"='Pending');
+          USING ("Code"='${code}' AND "TenantId"='${tenantId}' AND "Status"='Pending');
         UPDATE "SubscriptionOrders" SET "CreatedAt"='${start}',"ExpiresAt"=timestamptz '${start}'+interval '30 minutes'
-        WHERE "Code"='${code}' AND "TenantId"='${id}' AND "Status"='Pending' RETURNING "Code";
+        WHERE "Code"='${code}' AND "TenantId"='${tenantId}' AND "Status"='Pending' RETURNING "Code";
         DROP POLICY test_order_time ON "SubscriptionOrders"; COMMIT;`})
     assert.equal(result.trim(),code)
   }
@@ -1505,7 +1505,7 @@ test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',as
       assert.equal(req.headers.authorization==='Bearer local-test-only',true)
       signal()
       if(blocked)await blocked
-      res.writeHead(status,{'Content-Type':'application/json','Retry-After':'1'})
+      res.writeHead(status,{'Content-Type':'application/json','Retry-After':'8'})
       res.end(JSON.stringify({status:'success',data:rows,meta:{pagination:{current_page:1,total:rows.length,has_more:more}}}))
     })
     await once(apiMock.listen(5194,'127.0.0.1'),'listening')
@@ -1591,6 +1591,32 @@ test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',as
       assert.equal((await (await request(check,session,input)).json()).result,'refresh')
       assert.equal(calls,before+1)
     })
+    await t.test('tra sau 3, 10 và 30 giây theo tuổi đơn, hai tab không đẩy lùi lịch tra',async()=>{
+      rows=[]
+      for(const [ageMs,period] of [[0,3000],[65000,10000],[185000,30000]] as const){
+        await wait(450)
+        const input=await start(),before=calls
+        if(ageMs)setOrderTime(input.code,Date.now()-ageMs,company.tenantId)
+        const first=await (await request(check,session,input)).json()
+        assert.equal(first.result,'waiting')
+        assert.ok(first.retryAfterMs<=period&&first.retryAfterMs>period-1000)
+        const deadline=(await get(session)).checkout.nextCheckAt
+        assert.ok(Date.parse(deadline)>Date.now())
+        await wait(180)
+        const again=await (await request(check,session,input)).json()
+        assert.equal(again.result,'recent')
+        assert.ok(again.retryAfterMs<first.retryAfterMs)
+        assert.equal((await get(session)).checkout.nextCheckAt,deadline)
+        assert.equal(calls,before+1)
+        if(!ageMs){
+          await wait(again.retryAfterMs+70)
+          const replies=await Promise.all([1,2].map(async()=> (await request(check,session,input)).json()))
+          assert.deepEqual(replies.map(r=>r.result).sort(),['recent','waiting'])
+          assert.equal(calls,before+2)
+        }
+        await request(path+'/'+input.code+'/cancel',session,{})
+      }
+    })
     await t.test('nhiều khoản, trang chưa đủ, thiếu tham chiếu hoặc sai số tiền đều chuyển đối chiếu',async()=>{
       for(const mode of ['multiple','partial','missing','short']){
         await wait(450)
@@ -1628,8 +1654,12 @@ test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',as
       status=429
       const input=await start()
       rows=[row()]
-      assert.equal((await (await request(check,session,input)).json()).result,'unavailable')
-      assert.equal((await get(session)).checkout.code,expected)
+      const unavailable=await (await request(check,session,input)).json()
+      assert.equal(unavailable.result,'unavailable')
+      assert.ok(unavailable.retryAfterMs>7000&&unavailable.retryAfterMs<=8000)
+      const pending=await get(session)
+      assert.equal(pending.checkout.code,expected)
+      assert.ok(Date.parse(pending.checkout.nextCheckAt)-Date.parse(pending.now)>7000)
       await deliver(expected,{id:922,transferAmount:450000})
       await paid('2099-10-31')
     })

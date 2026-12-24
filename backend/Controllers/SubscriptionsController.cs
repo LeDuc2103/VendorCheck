@@ -42,7 +42,7 @@ public sealed class SubscriptionsController(VendorCheckDbContext db, SePaySettin
             }),
             orders = orders.Select(o => SubscriptionBilling.View(o, now)),
             checkout = pending != null && settings.Ready && settings.Matches(pending)
-                ? new { pending.Code, pending.Bank, pending.AccountNumber, settings.Bin, settings.Holder } : null
+                ? new { pending.Code, pending.Bank, pending.AccountNumber, pending.NextCheckAt, settings.Bin, settings.Holder } : null
         });
     }
 

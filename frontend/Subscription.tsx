@@ -89,7 +89,7 @@ export function Subscription({account}:{account:Account}){
     }finally{if(sequence.current===n)setBusy(false)}
   }
   useEffect(()=>{void load();return ()=>{sequence.current++}},[])
-  const updates=usePaymentUpdates(busy?undefined:pending,!!data?.reconcile,review&&!busy,data?.now,
+  const updates=usePaymentUpdates(busy?undefined:pending,!!data?.reconcile,review&&!busy,data?.now,data?.checkout?.nextCheckAt,
     ()=>load(undefined,true))
   useEffect(()=>{
     if(success&&(account.accessUntil!==success.accessUntil||account.plan!==success.plan))
