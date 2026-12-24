@@ -13,6 +13,7 @@ if (Test-Path -LiteralPath $pass) { throw 'Existing fixture' }
 $env:VC_TEST_DATABASE = $name
 $env:CRON_SECRET = [guid]::NewGuid().ToString('N')
 $env:VC_SEPAY_HMAC_SECRET = [guid]::NewGuid().ToString('N')
+$env:VC_SEPAY_API_TOKEN = [guid]::NewGuid().ToString('N')
 $env:VC_SEPAY_ENABLED = '1'
 $env:VC_SEPAY_ACCOUNT = '0000000000'
 $env:VC_SEPAY_BANK = 'DemoBank'

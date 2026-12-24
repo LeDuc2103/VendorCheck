@@ -483,6 +483,9 @@ namespace VendorCheck.Api.Migrations
                     b.Property<int>("Months")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("NextCheckAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -527,6 +530,13 @@ namespace VendorCheck.Api.Migrations
                     b.Property<long>("Amount")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid?>("ApiId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BankReference")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("character varying(19)");
@@ -558,17 +568,24 @@ namespace VendorCheck.Api.Migrations
 
                     b.HasKey("TransactionId");
 
+                    b.HasIndex("ApiId")
+                        .IsUnique()
+                        .HasFilter("\"ApiId\" IS NOT NULL");
+
                     b.HasIndex("Code")
                         .IsUnique()
                         .HasFilter("\"Outcome\" = 'Applied'");
 
                     b.HasIndex("ReceivedAt");
 
+                    b.HasIndex("Code", "BankReference")
+                        .HasFilter("\"BankReference\" IS NOT NULL");
+
                     b.HasIndex("TenantId", "Code");
 
                     b.ToTable("SubscriptionReceipts", t =>
                         {
-                            t.HasCheckConstraint("valid_subscription_receipt", "\"TransactionId\" > 0 AND \"Amount\" > 0 AND \"Outcome\" IN ('Applied','AmountMismatch','Expired','Cancelled','Changed','Duplicate','Review','InvalidTime')\nAND ((\"ReviewedBy\" IS NULL AND \"ReviewedAt\" IS NULL AND \"Note\" IS NULL) OR\n     (\"ReviewedBy\" IS NOT NULL AND \"ReviewedAt\" IS NOT NULL AND \"Note\" IS NOT NULL\n      AND length(btrim(\"Note\")) >= 5 AND \"Outcome\" <> 'Applied'))");
+                            t.HasCheckConstraint("valid_subscription_receipt", "((\"TransactionId\" > 0 AND \"ApiId\" IS NULL) OR (\"TransactionId\" < 0 AND \"ApiId\" IS NOT NULL))\nAND \"Amount\" > 0 AND \"Outcome\" IN ('Applied','AmountMismatch','Expired','Cancelled','Changed','Duplicate','Review','InvalidTime')\nAND ((\"ReviewedBy\" IS NULL AND \"ReviewedAt\" IS NULL AND \"Note\" IS NULL) OR\n     (\"ReviewedBy\" IS NOT NULL AND \"ReviewedAt\" IS NOT NULL AND \"Note\" IS NOT NULL\n      AND length(btrim(\"Note\")) >= 5 AND \"Outcome\" <> 'Applied'))");
                         });
                 });
 

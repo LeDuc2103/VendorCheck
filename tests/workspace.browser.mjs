@@ -93,13 +93,23 @@ async function scenario(sheet){
     if(!q('.qr-info').textContent.includes('VCK0123456789ABCDEF')||q('.qr-side img'))throw Error('Bank transfer')
     if(!q('.qr-info [role=status]')?.textContent.includes('Đang chờ SePay')||q('.payment-success'))throw Error('Pending status')
     layouts('QR')
+    const params=new URLSearchParams(location.search)
+    if(params.has('manual')||params.has('auto')){
+      if(params.has('manual'))click('.qr-info','Kiểm tra giao dịch')
+      await wait(()=>q('.payment-success'),'API reconciliation')
+      if(window.checks!==1||q('.qr-checkout'))throw Error('Unexpected API checks')
+      return
+    }
     if(!expired){
       click('.qr-info','Hủy đơn chưa chuyển')
       await wait(()=>q('.offers')&&q('.order-history').textContent.includes('Đã hủy'),'cancel order')
       click('.offers','Gia hạn Pro')
       await wait(()=>q('.qr-checkout'),'second order')
+      const notified=performance.now()
       window.paid=true
       await wait(()=>q('.payment-success'),'automatic success after notification',310)
+      if(!window.watches||window.checks)throw Error('Missing watch or unexpected API call')
+      if(!params.has('offlineWatch')&&performance.now()-notified>=1000)throw Error('Slow realtime display')
       const checkPaid=()=>{
         const text=q('.payment-success')?.textContent
         if(!text?.includes('Thanh toán thành công')||!text.includes('300.000')||!text.includes('31/07/2027')||
@@ -265,7 +275,7 @@ test('giao diện VendorCheck theo vai trò tại 15 kích thước',async t=>{
   const script='('+fixture.toString()+')();('+scenario.toString()+')('+JSON.stringify(sheet)+').then(()=>parent.document.body.dataset.test="passed",e=>parent.document.body.dataset.test=e.message)'
   const server=await browserServer(script)
   t.after(server.close)
-  for(const role of ['guest','Owner','Reconciler','Accountant','Manager','Admin','Owner&expired=1','Owner&expired=1&disabled=1']){
+  for(const role of ['guest','Owner','Reconciler','Accountant','Manager','Admin','Owner&expired=1','Owner&expired=1&disabled=1','Owner&manual=1','Owner&auto=1','Owner&offlineWatch=1']){
     await t.test(role,()=>checkBrowser(server,'width=390&height=844&long=1&role='+role,'1440,960'))
   }
 })

@@ -1,3 +1,5 @@
+import {createServer} from 'node:http'
+import {once} from 'node:events'
 import {createHmac} from 'node:crypto'
 import {mockDelivery} from './mock-delivery.ts'
 import {execFileSync} from 'node:child_process'
@@ -1482,5 +1484,154 @@ test('gói dịch vụ · bảng giá, OTP sau hết hạn và webhook SePay',as
     assert.equal(restored.accessUntil,offer.until)
     await request('reconciliations',s)
     await post('subscriptions/prices',{...pro,amount:null})
+  })
+  await t.test('đối soát SePay v2 và thông báo theo đơn',async t=>{
+    const company=await post('companies',{name:'API receipt demo',plan:'Basic',accessUntil:'2099-01-31'})
+    const users='companies/'+company.tenantId+'/users'
+    const buyer=await post(users,{email:crypto.randomUUID()+'@example.invalid',phone,workRole:'Owner'})
+    const staff=await post(users,{email:crypto.randomUUID()+'@example.invalid',phone,workRole:'Accountant'})
+    let session=await login(buyer.email,buyer.password,crypto.randomUUID())
+    const staffCookie=await login(staff.email,staff.password,crypto.randomUUID())
+    const check='subscriptions/check',watch='subscriptions/watch'
+    let calls=0,status=200,rows:object[]=[],more=false,expected='',blocked:Promise<void>|undefined
+    let signal=()=>{}
+    const apiMock=createServer(async(req,res)=>{
+      const url=new URL(req.url!,'http://127.0.0.1')
+      calls++
+      assert.equal(req.method,'GET')
+      assert.equal(url.pathname,'/v2/transactions')
+      assert.equal(url.searchParams.get('q'),expected)
+      assert.equal(url.searchParams.get('transfer_type'),'in')
+      assert.equal(req.headers.authorization==='Bearer local-test-only',true)
+      signal()
+      if(blocked)await blocked
+      res.writeHead(status,{'Content-Type':'application/json','Retry-After':'1'})
+      res.end(JSON.stringify({status:'success',data:rows,meta:{pagination:{current_page:1,total:rows.length,has_more:more}}}))
+    })
+    await once(apiMock.listen(5194,'127.0.0.1'),'listening')
+    t.after(()=>{apiMock.close();apiMock.closeAllConnections()})
+    const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms))
+    const start=async()=>{
+      const catalogue=await get(session)
+      assert.equal(catalogue.reconcile,true)
+      const order=await (await request(path,session,{...price,tenantRevision:catalogue.tenantRevision})).json()
+      expected=order.code
+      return {code:order.code}
+    }
+    const row=()=>({id:crypto.randomUUID(),code:expected,bank_brand_name:'DemoBank',account_number:'0000000000',
+      transfer_type:'in',amount_in:450000,amount_out:0,va:null,va_id:null,reference_number:'TEST'+crypto.randomUUID(),
+      transaction_date:vnDateTime(Date.now())})
+    const receipts=async()=> (await dashboard()).receipts.filter((r:any)=>r.code===expected)
+    async function paid(until:string){
+      const res=await request('subscriptions',session)
+      const data=await res.json()
+      assert.equal(data.orders[0].status,'Paid')
+      assert.equal(data.accessUntil,until)
+      assert.equal(data.checkout,null)
+      session=res.headers.get('set-cookie')!.split(';')[0]
+    }
+    await t.test('đúng chủ và doanh nghiệp, chỉ tra API một lần dù hai tab, webhook muộn không cộng lại',async()=>{
+      const input=await start()
+      for(const route of [watch,check]){
+        await request(route,staffCookie,input,403)
+        await request(route,cookie,input,404)
+        await request(route,session,{code:'abc'},400)
+      }
+      assert.equal(calls,0)
+      const transfer=row()
+      rows=[transfer]
+      const watching=request(watch,session,input)
+      await wait(100)
+      const time=performance.now()
+      await Promise.all([request(check,session,input),request(check,session,input)])
+      assert.equal((await (await watching).json()).changed,true)
+      assert.equal(calls,1)
+      await paid('2099-04-30')
+      const elapsed=performance.now()-time
+      t.diagnostic('API → cập nhật gói local '+Math.round(elapsed)+' ms')
+      assert.ok(elapsed<1000)
+      await deliver(expected,{id:920,referenceCode:transfer.reference_number,transactionDate:transfer.transaction_date,transferAmount:450000})
+      const entries=await receipts()
+      assert.equal(entries.length,1)
+      assert.equal(entries[0].apiId,transfer.id)
+      assert.equal(entries[0].outcome,'Applied')
+      assert.equal((await get(session)).accessUntil,'2099-04-30')
+    })
+    await t.test('webhook đến khi API đang chờ, chỉ ghi một lần',async()=>{
+      await wait(450)
+      const input=await start(),transfer=row()
+      rows=[transfer]
+      let release!:()=>void
+      blocked=new Promise<void>(resolve=>{release=resolve})
+      const queried=new Promise<void>(resolve=>{signal=resolve})
+      const checking=request(check,session,input)
+      const watching=request(watch,session,input)
+      try{
+        await Promise.race([queried,wait(1500).then(()=>{throw Error('API did not start')})])
+        const time=performance.now()
+        await deliver(expected,{id:921,referenceCode:transfer.reference_number,transactionDate:transfer.transaction_date,transferAmount:450000})
+        assert.equal((await (await watching).json()).changed,true)
+        await paid('2099-07-31')
+        const elapsed=performance.now()-time
+        t.diagnostic('Webhook → cập nhật gói local '+Math.round(elapsed)+' ms')
+        assert.ok(elapsed<1000)
+      }finally{release();blocked=undefined;await checking}
+      assert.equal((await receipts()).length,1)
+    })
+    await t.test('không dùng nhầm tài khoản, mã, VA, tiền ra, hạn chế gọi lại',async()=>{
+      await wait(450)
+      const input=await start(),before=calls
+      rows=[{...row(),account_number:'999'},{...row(),code:null},{...row(),va:'VA1'},
+        {...row(),transfer_type:'out'},{...row(),bank_brand_name:'Other'}]
+      assert.equal((await (await request(check,session,input)).json()).result,'waiting')
+      assert.equal((await (await request(check,session,input)).json()).result,'recent')
+      assert.equal(calls,before+1)
+      assert.equal((await get(session)).checkout.code,expected)
+      await request(path+'/'+expected+'/cancel',session,{})
+      assert.equal((await (await request(check,session,input)).json()).result,'refresh')
+      assert.equal(calls,before+1)
+    })
+    await t.test('nhiều khoản, trang chưa đủ, thiếu tham chiếu hoặc sai số tiền đều chuyển đối chiếu',async()=>{
+      for(const mode of ['multiple','partial','missing','short']){
+        await wait(450)
+        const input=await start()
+        more=mode==='partial'
+        rows=mode==='multiple'?[row(),row()]:mode==='missing'?[{...row(),reference_number:null}]:
+          mode==='short'?[{...row(),amount_in:1}]:[row()]
+        await request(check,session,input)
+        const ledger=await receipts()
+        assert.equal(ledger.length,rows.length)
+        assert.equal((await get(session)).orders[0].status,'Review')
+        for(const receipt of ledger){
+          assert.equal(receipt.outcome,mode==='short'?'AmountMismatch':'Review')
+          await post('subscriptions/receipts/'+receipt.id+'/review',{note:'Đã đối chiếu dữ liệu thử'})
+        }
+        assert.equal((await get(session)).accessUntil,'2099-07-31')
+      }
+      more=false
+    })
+    await t.test('nhận thay đổi từ database kể cả khi không có tín hiệu trong tiến trình',async()=>{
+      const input=await start()
+      const watching=request(watch,session,input)
+      await wait(100)
+      const time=performance.now()
+      // The cancel endpoint has no in-process notification. Simulate a different instance.
+      await request(path+'/'+expected+'/cancel',session,{})
+      assert.equal((await (await watching).json()).changed,true)
+      assert.equal((await get(session)).orders[0].status,'Cancelled')
+      const elapsed=performance.now()-time
+      t.diagnostic('Theo dõi qua database local '+Math.round(elapsed)+' ms')
+      assert.ok(elapsed<1000)
+    })
+    await t.test('API gặp lỗi không ngăn webhook và không báo thành công sớm',async()=>{
+      await wait(450)
+      status=429
+      const input=await start()
+      rows=[row()]
+      assert.equal((await (await request(check,session,input)).json()).result,'unavailable')
+      assert.equal((await get(session)).checkout.code,expected)
+      await deliver(expected,{id:922,transferAmount:450000})
+      await paid('2099-10-31')
+    })
   })
 })

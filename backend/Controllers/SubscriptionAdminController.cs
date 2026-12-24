@@ -25,14 +25,14 @@ public sealed class SubscriptionAdminController(VendorCheckDbContext db, SePaySe
         var orders = await db.SubscriptionOrders.OrderByDescending(o => o.CreatedAt).Take(50).ToListAsync();
         var receipts = await db.SubscriptionReceipts.OrderByDescending(r => r.Outcome != "Applied" && r.ReviewedAt == null)
             .ThenByDescending(r => r.ReceivedAt).Take(50)
-            .Select(r => new { id = r.TransactionId.ToString(), r.Code, r.TenantId, r.Amount, r.TransferredAt,
+            .Select(r => new { id = r.TransactionId.ToString(), r.ApiId, r.Code, r.TenantId, r.Amount, r.TransferredAt,
                 r.Outcome, r.ReviewedAt, r.Note }).ToListAsync();
         var now = DateTimeOffset.UtcNow;
         return Ok(new
         {
             prices, receipts,
             orders = orders.Select(o => new { o.TenantId, order = SubscriptionBilling.View(o, now) }),
-            configuration = new { settings.Enabled, settings.BankReady, settings.Signed, settings.Ready }
+            configuration = new { settings.Enabled, settings.BankReady, settings.Signed, settings.Ready, settings.ApiReady }
         });
     }
 

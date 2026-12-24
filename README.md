@@ -51,6 +51,7 @@ Khách không tự đăng ký. Khóa một tài khoản, thay số nhận OTP ho
 
 - **Admin** mở **Gói dịch vụ** → **Đặt giá** hoặc **Sửa** ở từng kỳ 1, 3, 6, 12 tháng của Basic và Pro. Nhập tổng giá VND của kỳ. Trial miễn phí. Các kỳ chưa đặt giá đều đóng. Xem [thiết lập SePay](docs/vercel.md#thanh-toán-gói-qua-sepay) trước khi mở bán.
 - **Chủ doanh nghiệp** vào **Gói dịch vụ**, chọn kỳ, kiểm tra giá và hạn dự kiến, xác nhận tạo đơn rồi quét VietQR. Giữ nguyên số tiền và nội dung. Máy chủ xác nhận tiền vào qua webhook. Theo dõi kết quả trong **Lịch sử đơn hàng**.
+- Khi chờ thanh toán, trang tự cập nhật ngay sau xác nhận từ máy chủ. Nếu thiếu webhook, có thể bật [đối soát dự phòng qua SePay API v2](docs/vercel.md#đối-soát-qua-sepay-api-v2) bằng token riêng phía máy chủ.
 - Khi mua từ Trial, gói mới có hiệu lực ngay và giữ ngày còn lại. Gói trả phí đang còn hạn chỉ tự gia hạn cùng gói. Muốn đổi gói khi còn hạn, dùng **Liên hệ quản trị viên**. Khi hết hạn, có thể chọn lại Basic hoặc Pro. Xem [cách tính hạn và xử lý khoản cần đối chiếu](docs/van-hanh.md#mua-gói-và-đối-chiếu-sepay).
 
 ### Tổng quan công việc
@@ -224,6 +225,6 @@ npm.cmd run test:api
 
 Hai bài kiểm thử trình duyệt dùng bản vừa build trong `dist`, Chrome hoặc Edge ẩn và API giả trên máy. Có thể đặt `CHROME_PATH` nếu trình duyệt nằm ở vị trí khác. Bài `tests/reminders.browser.mjs` thử tải chậm, lỗi kết nối sau khi lưu và tắt nhắc hạn khi kênh email gặp sự cố. Bài `tests/workspace.browser.mjs` kiểm tra các màn hình theo vai trò ở 15 kích thước, điều hướng, ghép cột, bỏ bản nháp, cảnh báo khi duyệt và mở đúng khoản chưa đặt hạn.
 
-Bài API cần cụm PostgreSQL local đang chạy và các cổng 5191–5193 trống. Nó tạo database tạm, dùng SMTP và SMS giả lập, sau đó dọn dữ liệu thử. Kiểm tra [tiến trình API](https://127.0.0.1:5189/api/health) và [kết nối database](https://127.0.0.1:5189/api/health/database) khi chạy ứng dụng.
+Bài API cần cụm PostgreSQL local đang chạy và các cổng 5191–5194 trống. Nó tạo database tạm, dùng SMTP, SMS và SePay API v2 giả lập, sau đó dọn dữ liệu thử. Kiểm tra [tiến trình API](https://127.0.0.1:5189/api/health) và [kết nối database](https://127.0.0.1:5189/api/health/database) khi chạy ứng dụng.
 
 Xem [sổ tay vận hành](docs/van-hanh.md) để tra cứu hợp đồng API, cách mở bảng PostgreSQL, giới hạn nhập tệp và các tình huống đối soát. Bản phát triển dùng HTTPS cục bộ và Vite. Xem [cấu hình Vercel và Neon](docs/vercel.md) khi chạy trên cloud. Chưa kiểm thử tải sản xuất.

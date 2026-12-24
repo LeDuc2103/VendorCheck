@@ -80,6 +80,10 @@ public sealed class SePaySettings
     public bool Signed => secret.Length is >= 32 and <= 512;
     public bool Ready => Enabled && BankReady && Signed;
 
+    internal string ApiToken { get; } = Read("API_TOKEN");
+    public bool ApiReady => Ready && ApiToken != secret && ApiToken.Length is >= 16 and <= 2048 &&
+        ApiToken.All(c => char.IsAsciiLetterOrDigit(c) || "-._~+/=".Contains(c));
+
     public bool Matches(SubscriptionOrder order) => order.Bank == Bank && order.AccountNumber == Number;
 
     public bool Verify(string timestamp, string signature, byte[] body)

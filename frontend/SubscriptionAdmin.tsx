@@ -4,8 +4,8 @@ import {request} from './api.ts'
 import {money,time,orderNames,type Price,type Order} from './subscription.ts'
 import './subscription.css'
 
-type Configuration={enabled:boolean,bankReady:boolean,signed:boolean,ready:boolean}
-type Receipt={id:string,code:string,tenantId:string,amount:number,transferredAt:string,outcome:string,reviewedAt:string|null,note:string|null}
+type Configuration={enabled:boolean,bankReady:boolean,signed:boolean,ready:boolean,apiReady:boolean}
+type Receipt={id:string,apiId:string|null,code:string,tenantId:string,amount:number,transferredAt:string,outcome:string,reviewedAt:string|null,note:string|null}
 type Ledger={configuration:Configuration,prices:Price[],orders:{tenantId:string,order:Order}[],receipts:Receipt[]}
 type Props={
   companies:{tenantId:string,name:string,plan:string,isBlocked:boolean,accessUntil:string|null}[]
@@ -30,7 +30,9 @@ function Setup({config,priced}:{config:Configuration,priced:number}){
       <li>Trong Vercel → Settings → Environment Variables → Production, đặt <code>VC_SEPAY_BANK</code> trùng trường gateway, <code>VC_SEPAY_BIN</code> là BIN ngân hàng 6 chữ số, <code>VC_SEPAY_ACCOUNT</code> là số tài khoản và <code>VC_SEPAY_HOLDER</code> là tên chủ tài khoản.</li>
       <li>Lưu khóa HMAC của webhook (32–512 ký tự) vào biến bí mật <code>VC_SEPAY_HMAC_SECRET</code> ở máy chủ. Không nhập khóa vào bảng giá hoặc ghi chú.</li>
       <li>Kiểm tra thông tin nhận tiền rồi đặt <code>VC_SEPAY_ENABLED=1</code> và triển khai lại. Gửi sự kiện thử từ SePay, xác minh phản hồi 201 và đối chiếu tài khoản trước khi mở giá bán.</li>
+      <li>Để tự đối soát khi thiếu webhook, lưu <code>VC_SEPAY_API_TOKEN</code> riêng trong Vercel Production dưới dạng Sensitive và triển khai lại. <a href="https://developer.sepay.vn/vi/sepay-api/v2/tao-api-token" target="_blank" rel="noopener noreferrer">Hướng dẫn lấy token</a>. Chỉ dùng token thật trên bản chính thức.</li>
     </ol>
+    <p><strong>Đối soát dự phòng qua API</strong> · {config.apiReady?'Đã cấu hình, cần kiểm tra quyền kết nối':'Chưa bật. Webhook hoạt động độc lập khi QR được bật'}</p>
     <p>Trạng thái trên chỉ kiểm tra cấu hình máy chủ. <a href="https://developer.sepay.vn/vi/sepay-webhooks/tao-webhook" target="_blank" rel="noopener noreferrer">Xem hướng dẫn của SePay</a></p>
   </details>
 }
@@ -103,14 +105,14 @@ export function SubscriptionAdmin({companies,plans,today}:Props){
         <summary><strong>Đơn hàng và giao dịch SePay</strong><span className={'billing-pill '+(issues.length?'Review':'')}>{issues.length} cần đối chiếu</span></summary>
         <p>Tối đa 50 giao dịch, ưu tiên khoản cần kiểm tra. Đối chiếu sao kê và xử lý với khách trước khi xác nhận. Ghi chú chỉ lưu kết quả, không tự hoàn tiền hoặc cộng hạn.</p>
         {data.receipts.map(r=><div key={r.id} className="receipt">
-          <div className="billing-line"><div><strong>{company(r.tenantId)} · {r.code}</strong><p>#{r.id} · {time(r.transferredAt)}</p></div>
+          <div className="billing-line"><div><strong>{company(r.tenantId)} · {r.code}</strong><p>{r.apiId?'API · '+r.apiId:'Webhook #'+r.id} · {time(r.transferredAt)}</p></div>
             <strong>{money(r.amount)}</strong><span>{reasons[r.outcome]}{r.reviewedAt?' · Đã đối chiếu':''}</span></div>
           {r.note&&<p>{r.note}</p>}
           {r.outcome!=='Applied'&&!r.reviewedAt&&<form onSubmit={e=>{
             e.preventDefault()
             const note=String(new FormData(e.currentTarget).get('note')).trim()
             if(note.length<5){setMessage('Hãy nhập ít nhất 5 ký tự sau khi bỏ khoảng trắng ở hai đầu.');return}
-            if(confirm('Xác nhận đã xử lý giao dịch #'+r.id+'? Thao tác này không gia hạn hoặc hoàn tiền. Khi hết khoản cần đối chiếu, đơn đang chờ đối chiếu sẽ chuyển sang “Đã hủy”.'))
+            if(confirm('Xác nhận đã xử lý giao dịch '+(r.apiId??'#'+r.id)+'? Thao tác này không gia hạn hoặc hoàn tiền. Khi hết khoản cần đối chiếu, đơn đang chờ đối chiếu sẽ chuyển sang “Đã hủy”.'))
               void load('receipts/'+r.id+'/review',{note},'Đã ghi nhận kết quả đối chiếu.')
           }}>
             <label>Kết quả xử lý<input name="note" minLength={5} maxLength={300} required pattern=".*\S.*" placeholder="Ghi cách xử lý, tối thiểu 5 ký tự"/></label>

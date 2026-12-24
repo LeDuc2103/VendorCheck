@@ -34,7 +34,7 @@ public sealed class SubscriptionsController(VendorCheckDbContext db, SePaySettin
         var pending = orders.FirstOrDefault(o => State(o, now) == "Pending" && o.TenantRevision == company.Revision);
         return Ok(new
         {
-            now, today, tenantRevision = company.Revision, company.Plan, company.AccessUntil, configured = settings.Ready,
+            now, today, tenantRevision = company.Revision, company.Plan, company.AccessUntil, configured = settings.Ready, reconcile = settings.ApiReady,
             prices = prices.Select(p => new
             {
                 p.Plan, p.Months, p.Amount, p.Revision,

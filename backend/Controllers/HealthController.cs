@@ -20,7 +20,8 @@ public sealed class HealthController : ControllerBase
         {
             // Resolve each table under the application role without returning business data.
             await db.Database.ExecuteSqlRawAsync("""
-                SELECT "PlanPrices"."Amount", "SubscriptionOrders"."Status", "SubscriptionReceipts"."Outcome",
+                SELECT "PlanPrices"."Amount", "SubscriptionOrders"."Status", "SubscriptionOrders"."NextCheckAt",
+                    "SubscriptionReceipts"."Outcome", "SubscriptionReceipts"."ApiId", "SubscriptionReceipts"."BankReference",
                     "Users"."WorkRole", "Users"."PayableReminders", "Users"."ReminderAttemptDay",
                     "Users"."ReminderStatus", "Users"."ReminderSentAt", "ApprovalEvents"."State",
                     "Users"."Phone", "Users"."VerifiedRevision", "ReconciliationRuns"."ContractId",

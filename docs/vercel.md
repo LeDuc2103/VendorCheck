@@ -32,7 +32,7 @@ Cài biến OTP trên Vercel Dashboard (**Project → Settings → Environment V
 - Cấu hình Gmail như trên. Tạo `CRON_SECRET` bằng bộ sinh số ngẫu nhiên an toàn, ví dụ 32 byte mã hóa hex, lưu dưới dạng biến nhạy cảm chỉ ở Production. Không dùng lại khóa OTP hoặc `AUTH_SECRET`. Không đặt khóa vào URL, frontend hoặc Git. Triển khai lại sau khi cấu hình.
 - `vercel.json` đặt [Vercel Cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs) gọi `GET /api/cron/payable-reminders` với lịch `0 1 * * *` (01 giờ UTC, 08 giờ Việt Nam). [Gói Hobby](https://vercel.com/docs/cron-jobs/usage-and-pricing) có thể chạy bất kỳ lúc nào trong giờ này. Kiểm tra mục Cron Jobs của dự án sau khi triển khai.
 - Máy chủ cần header `Authorization: Bearer <CRON_SECRET>` do Vercel gửi. Thiếu khóa hoặc chỉ có cookie đăng nhập sẽ trả 401. Không dùng yêu cầu có khóa để kiểm thử Production vì có thể gửi email thật. Mã 503 báo chưa có kênh Gmail, mã 502 báo có lần gửi thất bại. Phản hồi khi chạy chỉ có số lượt gửi thành công và thất bại.
-- Kiểm tra `/api/health/database` để xác nhận ứng dụng đọc được các cột mới. Sau migration, dự kiến 17 bảng gồm lịch sử EF, 16 bảng FORCE RLS, 27 chính sách, 7 trigger và 12 migration. Xem [hướng dẫn sử dụng](van-hanh.md#nhắc-hạn-qua-email) để kiểm tra trạng thái gửi theo tài khoản.
+- Kiểm tra `/api/health/database` để xác nhận ứng dụng đọc được các cột mới. Sau migration, dự kiến 17 bảng gồm lịch sử EF, 16 bảng FORCE RLS, 27 chính sách, 7 trigger và 13 migration. Xem [hướng dẫn sử dụng](van-hanh.md#nhắc-hạn-qua-email) để kiểm tra trạng thái gửi theo tài khoản.
 
 ## Tài khoản quản trị đầu tiên trên Cloud
 
@@ -59,10 +59,18 @@ Mặc định tắt. Dùng tài khoản nhận tiền VND thông thường đã 
 | `VC_SEPAY_ACCOUNT` | Số tài khoản nhận, giữ số 0 đầu, 4–19 ký tự chữ hoặc số, không dùng tài khoản ảo |
 | `VC_SEPAY_HOLDER` | Tên chủ tài khoản để khách so khớp |
 | `VC_SEPAY_HMAC_SECRET` | Khóa giống webhook SePay, 32–512 ký tự, lưu dạng bí mật |
+| `VC_SEPAY_API_TOKEN` | Tùy chọn. Token API SePay riêng để đối soát dự phòng. Để trống nếu chỉ dùng webhook. |
 | `VC_SEPAY_ENABLED` | Chỉ đặt `1` khi đã kiểm tra đầy đủ các giá trị trên |
 
 4. Triển khai lại và kiểm tra **Gói dịch vụ** → **Hướng dẫn cấu hình SePay**. Kiểm tra này chỉ xác nhận biến máy chủ. Thử sự kiện có chữ ký từ SePay và kiểm tra phản hồi HTTP 201. Sự kiện mẫu có id 0 không cộng hạn. Thử đầy đủ luồng quét mã, tên người nhận và cộng hạn trên môi trường riêng trước khi mở bán. Admin đặt giá riêng cho từng kỳ.
 5. QR được tạo trong trình duyệt. Máy chủ kiểm tra chữ ký trên timestamp và thân JSON nguyên bản, giới hạn lệch 5 phút. Đơn giữ giá 30 phút, một mã giao dịch chỉ ghi nhận một lần. Tiền đến sai thời điểm hoặc sai số tiền cần [đối chiếu](van-hanh.md#mua-gói-và-đối-chiếu-sepay). Khi ngừng nhận tiền, ngừng bán từng kỳ trước, đợi các đơn chờ kết thúc và đối chiếu sao kê rồi mới thay tài khoản hoặc tắt webhook. Thiếu cấu hình sẽ trả 503.
+
+### Đối soát qua SePay API v2
+
+- Trước khi triển khai, sao lưu, thử phục hồi rồi áp dụng migration `20261224023648_SePayReconciliation` theo quy trình ở trên. Giữ nguyên các biên nhận webhook cũ. Mã số dương thuộc webhook. Bản ghi tạo từ API dùng UUID SePay và khóa nội bộ âm khi Admin ghi chú.
+- Tạo [API Token](https://developer.sepay.vn/vi/sepay-api/v2/tao-api-token) ở chế độ thật. Token có quyền rộng, lưu dưới dạng Sensitive cho Production, tách khỏi khóa HMAC. Không lưu trên trình duyệt, không gắn vào URL. Triển khai lại, mở **Gói dịch vụ** → **Hướng dẫn cấu hình SePay**. Trạng thái đã cấu hình chỉ kiểm tra sự hiện diện và định dạng. Xóa biến và triển khai lại để tắt riêng phần tra cứu.
+- Máy chủ truy vấn [danh sách giao dịch](https://developer.sepay.vn/vi/sepay-api/v2/giao-dich/danh-sach) bằng mã đơn và khoảng thời gian, kiểm tra chính xác trường mã. Hai nguồn cùng khóa doanh nghiệp, so khớp mã tham chiếu ngân hàng và kiểm tra biên nhận trước khi ghi. Xem [quy trình tra cứu](van-hanh.md#thông-báo-và-đối-soát-dự-phòng).
+- Khi nhận HTTP 429, tôn trọng [Retry-After](https://developer.sepay.vn/vi/sepay-api/v2/xac-thuc). Kiểm tra cấu hình máy chủ khi gặp 401. Không phát lại thanh toán bằng cách chuyển tiền lần nữa.
 
 ## Khôi phục Neon, xoay khóa `AUTH_SECRET` và khôi phục Admin
 

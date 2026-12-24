@@ -3,17 +3,15 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using VendorCheck.Api.Data;
 using VendorCheck.Api.Services;
 
 namespace VendorCheck.Api.Controllers;
 
 [ApiController, AllowAnonymous]
-public sealed class SePayController(VendorCheckDbContext db, SePaySettings settings) : ControllerBase
+public sealed class SePayController(SubscriptionPayments payments, SePaySettings settings) : ControllerBase
 {
     private sealed record Transfer(long Id, string? Gateway, string? AccountNumber, string? SubAccount,
-        string? Code, string? TransferType, decimal TransferAmount, string? TransactionDate);
+        string? Code, string? TransferType, decimal TransferAmount, string? TransactionDate, string? ReferenceCode);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         AllowDuplicateProperties = false,
@@ -50,47 +48,9 @@ public sealed class SePayController(VendorCheckDbContext db, SePaySettings setti
                 DateTimeStyles.None, out var local)) return BadRequest();
         var transferred = new DateTimeOffset(local, TimeSpan.FromHours(7)).ToUniversalTime();
 
-        await using var tx = await db.Database.BeginTransactionAsync(token);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            SELECT set_config('vendorcheck.subscription_code',{code},true),
-                   set_config('vendorcheck.sepay_id',{transfer.Id.ToString(CultureInfo.InvariantCulture)},true)
-            """, token);
-        var tenantId = await db.SubscriptionOrders.Where(o => o.Code == code)
-            .Select(o => (Guid?)o.TenantId).SingleOrDefaultAsync(token);
-        if (tenantId == null) return Acknowledge();
-
-        // Serialise redeliveries even if a repeated transaction id refers to a different order.
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({transfer.Id})", token);
-        if (await db.SubscriptionReceipts.AnyAsync(r => r.TransactionId == transfer.Id, token)) return Acknowledge();
-        await db.SetTenant(tenantId.Value);
-        var tenant = await SubscriptionBilling.LockCompany(db, tenantId.Value);
-        if (tenant == null) return Acknowledge();
-        var order = await db.SubscriptionOrders.SingleAsync(o => o.TenantId == tenant.TenantId && o.Code == code, token);
-        var now = DateTimeOffset.UtcNow;
-        var until = SubscriptionBilling.Extend(tenant.AccessUntil, order.Months, AccessScope.Today);
-        var state = SubscriptionBilling.State(order, now);
-        var outcome = state == "Paid" ? "Duplicate" : state != "Pending" ? state :
-            !SubscriptionBilling.ValidTransferTime(order, transferred, now) ? "InvalidTime" :
-            order.Amount != transfer.TransferAmount ? "AmountMismatch" :
-            !settings.Matches(order) || tenant.Revision != order.TenantRevision ||
-            !SubscriptionBilling.CanBuy(tenant, order.Plan) || until == null ? "Changed" : "Applied";
-
-        db.SubscriptionReceipts.Add(new SubscriptionReceipt
-        {
-            TransactionId = transfer.Id, TenantId = tenant.TenantId, Code = code,
-            Amount = (long)transfer.TransferAmount, ReceivedAt = now, TransferredAt = transferred, Outcome = outcome
-        });
-        if (outcome == "Applied")
-        {
-            order.Status = "Paid";
-            order.AccessUntil = tenant.AccessUntil = until;
-            order.PaidAt = now;
-            tenant.Plan = order.Plan;
-            tenant.Revision++;
-        }
-        else if (order.Status == "Pending") order.Status = "Review";
-        await db.SaveChangesAsync(token);
-        await tx.CommitAsync(token);
+        var payment = new SePayPayment(transfer.Id, null, SePayPayment.Reference(transfer.ReferenceCode),
+            (long)transfer.TransferAmount, transferred);
+        await payments.Record(code, [payment], null, false, token);
         return Acknowledge();
     }
 }

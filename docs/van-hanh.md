@@ -44,8 +44,15 @@ Admin vào **Gói dịch vụ** → **Hướng dẫn cấu hình SePay** để x
 
 1. Dùng tài khoản Chủ doanh nghiệp do Admin cấp và xác minh OTP. Mở **Gói dịch vụ** hoặc vào thẳng **Gia hạn dịch vụ** khi hết hạn. Chọn kỳ 1, 3, 6 hoặc 12 tháng. Xem tổng tiền và ngày kết thúc trước khi xác nhận.
 2. Mỗi doanh nghiệp có tối đa một đơn chờ. Trong 30 phút, quét VietQR hoặc sao chép số tài khoản và mã đơn. Kiểm tra tên người nhận, số tiền và mã đơn trong ứng dụng ngân hàng. Chỉ hủy khi chưa chuyển tiền.
-3. Máy chủ kiểm tra webhook đã ký và ghi nhận giao dịch một lần. Khi còn đơn chờ, trang đang hiển thị kiểm tra trạng thái mỗi 2 giây trong 2 phút đầu, sau đó mỗi 4 giây và khi quay lại trang. Nút **Kiểm tra giao dịch** đọc trạng thái đơn từ VendorCheck. Thời gian chờ còn phụ thuộc vào lúc SePay gửi thông báo. Chỉ khi đơn đã thanh toán, trang mới báo thành công và hiện hạn mới. Nếu đã chuyển mà chưa có kết quả, giữ chứng từ, gửi mã đơn cho quản trị viên và không chuyển lại.
+3. Máy chủ kiểm tra webhook đã ký và ghi nhận giao dịch một lần. Khi còn đơn chờ, trang đang mở giữ kết nối chờ thông báo. Trang đọc lại trạng thái từ máy chủ trước khi báo thành công. Sau khi chuyển khoản, quay lại trang hoặc nhấn **Kiểm tra giao dịch**. Nếu chưa có kết quả, giữ chứng từ, gửi mã đơn cho quản trị viên và không chuyển lại.
 4. Đơn từ Trial kích hoạt ngay gói trả phí. Thời gian mua thêm tính từ ngày tiếp theo sau ngày cuối đang có, kể cả Trial. Nếu đã hết hạn thì tính từ ngày kích hoạt theo giờ Việt Nam. Hệ thống cộng số tháng lịch vào ngày bắt đầu rồi trừ một ngày. Ví dụ đang dùng đến 31/01, mua 3 tháng dùng đến hết 30/04. Tài khoản khác trong doanh nghiệp đăng nhập lại để nhận quyền mới.
+
+### Thông báo và đối soát dự phòng
+
+- Trang đang hiển thị chỉ theo dõi đơn đang chờ của chính doanh nghiệp. Mục tiêu dưới 1 giây tính từ khi máy chủ nhận xác nhận hợp lệ đến khi trang hiện kết quả, với kết nối ổn định. Thời gian quét mã và chờ ngân hàng báo có nằm ngoài khoảng này.
+- `POST /api/v1/subscriptions/watch` chờ tối đa khoảng 14 giây mỗi lượt. Máy chủ báo ngay sau khi lưu. Nếu webhook đến máy chủ khác, hệ thống kiểm tra trạng thái trong cơ sở dữ liệu mỗi 400 ms. Khi kết nối chờ lỗi, trang đọc lại trạng thái và thử kết nối lại sau 2 giây. Tab ẩn dừng theo dõi và kiểm tra lại khi hiện ra.
+- Khi đã có [token riêng](vercel.md#thanh-toán-gói-qua-sepay), trang gọi `POST /api/v1/subscriptions/check` từ giây thứ 15, sau đó khoảng 31 giây một lần, khi quay lại hoặc bấm kiểm tra. Máy chủ chỉ nhận mã đơn, lấy thông tin cần so khớp từ dữ liệu đã lưu và giới hạn một lượt tra cứu mỗi 30 giây cho mỗi đơn giữa các tab. Đóng trang thì webhook vẫn hoạt động, đối soát API dừng.
+- API chỉ được tự cộng hạn khi có đúng một khoản vào tài khoản chính, đúng ngân hàng, mã, số tiền và thời gian, có UUID và mã tham chiếu. Nhiều khoản khớp, danh sách chưa đủ có khoản khớp hoặc thiếu tham chiếu sẽ chuyển đối chiếu. Lỗi API, chưa có giao dịch hay sai tài khoản đều không xác nhận đơn. Admin xem nguồn giao dịch trong **Đơn hàng và giao dịch SePay**.
 
 ### Đơn cần kiểm tra
 

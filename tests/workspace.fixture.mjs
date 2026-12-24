@@ -25,6 +25,8 @@ export function fixture(){
     remainingAmount:String(BigInt(r.payableTotal)-BigInt(r.payablePaid)),status:r.state==='Paid'?'Paid':r.payablePaid==='0'?'Unpaid':'Partial',
     paymentCount:0,approvedAt:today,paidAt:r.state==='Paid'?today:null,lastPaidDate:null}))
   window.writes=[]
+  window.checks=0
+  window.watches=0
   window.fetch=async(path,options={})=>{
     const url=path.replace('/api/v1/','').split('?')[0]
     if(role==='guest'&&url==='auth/login'){
@@ -33,6 +35,27 @@ export function fixture(){
       const email={channel:'email',destination:'d***@example.invalid'}
       return Response.json(body.channel?{...email,challengeId:'demo',retryAfter:60}:
         {methods:[email,{channel:'sms',destination:'*****678'}],admin:false},{status:202})
+    }
+    if(url==='subscriptions/watch'){
+      window.watches++
+      if(params.has('offlineWatch'))return new Response('',{status:503})
+      const {code}=JSON.parse(options.body)
+      return new Promise((resolve,reject)=>{
+        const timer=setInterval(()=>{
+          if(!window.paid&&!window.review&&order?.code===code&&order.status==='Pending')return
+          clearInterval(timer)
+          resolve(Response.json({changed:true}))
+        },25)
+        options.signal.addEventListener('abort',()=>{clearInterval(timer);reject(options.signal.reason)},{once:true})
+      })
+    }
+    if(url==='subscriptions/check'){
+      window.checks++
+      if(params.has('manual')||params.has('auto')){
+        window.paid=true
+        return Response.json({result:'refresh'})
+      }
+      return Response.json({result:'waiting'})
     }
     if(options.method==='POST'){
       if(url==='reconciliations'){
@@ -43,7 +66,7 @@ export function fixture(){
       const data=JSON.parse(options.body)
       if(url==='admin/subscriptions/prices')Object.assign(prices.find(p=>p.months===data.months&&p.plan===data.plan),data)
       if(url==='subscriptions/orders')order={...data,code:'VCK0123456789ABCDEF',status:'Pending',
-        createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+1800000).toISOString()}
+        createdAt:new Date(Date.now()-(params.has('auto')?14500:0)).toISOString(),expiresAt:new Date(Date.now()+1800000).toISOString()}
       if(url.endsWith('/cancel'))order.status='Cancelled'
       window.writes.push({url,data})
       return Response.json({state:'Approved'})
@@ -57,7 +80,7 @@ export function fixture(){
         Object.assign(user,{renewalOnly:false,accessUntil:order.accessUntil,daysLeft:221})
       }
       return Response.json({tenantRevision:0,plan:user.plan,prices,accessUntil:user.accessUntil,now:new Date().toISOString(),today,
-        configured:!params.has('disabled'),orders:order?[order]:[],checkout:order?.status==='Pending'?
+        configured:!params.has('disabled'),reconcile:params.has('manual')||params.has('auto'),orders:order?[order]:[],checkout:order?.status==='Pending'?
           {code:order.code,bank:'DemoBank',bin:'000000',accountNumber:'0000000000',holder:'DEMO TEST'}:null})
     }
     if(url==='admin')return Response.json({today,companies:[{tenantId:'sample',name,accessUntil:'2027-06-30',plan:'Pro',isBlocked:false}],

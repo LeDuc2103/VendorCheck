@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {ArrowRight,CheckCircle2,Clock3,Copy,LogOut,Package,RefreshCw,ScanLine} from 'lucide-react'
 import {QRCodeSVG} from 'qrcode.react'
+import {usePaymentUpdates} from './usePaymentUpdates.ts'
 import {AdminContact} from './AdminContact.tsx'
 import {Brand,Copyright} from './Shell.tsx'
 import {request} from './api.ts'
@@ -65,7 +66,6 @@ export function Subscription({account}:{account:Account}){
   const sequence=useRef(0)
   const pending=data?.orders.find(o=>o.code===data.checkout?.code&&o.status==='Pending')
   const latest=data?.orders[0]
-  const fastPoll=data&&pending&&Date.parse(data.now)-Date.parse(pending.createdAt)<2*60_000
   const review=latest?.status==='Review'
   // The browser may have reloaded while the customer was in the bank app.
   const success=!busy&&!error&&data&&latest?.status==='Paid'&&latest.paidAt&&latest.accessUntil===data.accessUntil&&
@@ -81,8 +81,6 @@ export function Subscription({account}:{account:Account}){
       const order=next.orders.find(o=>o.code===next.checkout?.code)
       if(order){
         setExpires(started+Date.parse(order.expiresAt)-Date.parse(next.now))
-      }else if(next.orders[0]?.status==='Paid'&&(account.accessUntil!==next.accessUntil||account.plan!==next.plan)){
-        window.dispatchEvent(new Event('focus'))
       }
       setData(next);setError('')
     }catch(e){
@@ -91,24 +89,12 @@ export function Subscription({account}:{account:Account}){
     }finally{if(sequence.current===n)setBusy(false)}
   }
   useEffect(()=>{void load();return ()=>{sequence.current++}},[])
+  const updates=usePaymentUpdates(busy?undefined:pending,!!data?.reconcile,review&&!busy,data?.now,
+    ()=>load(undefined,true))
   useEffect(()=>{
-    if((!pending&&!review)||busy)return
-    let loading=false
-    const tick=async()=>{
-      if(document.hidden||loading)return
-      loading=true
-      await load(undefined,true)
-      loading=false
-    }
-    const timer=pending?window.setInterval(tick,fastPoll?2000:4000):undefined
-    document.addEventListener('visibilitychange',tick)
-    window.addEventListener('focus',tick)
-    return ()=>{
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange',tick)
-      window.removeEventListener('focus',tick)
-    }
-  },[pending?.code,fastPoll,review,busy])
+    if(success&&(account.accessUntil!==success.accessUntil||account.plan!==success.plan))
+      window.dispatchEvent(new Event('focus'))
+  },[success?.code,account.accessUntil,account.plan])
   function buy(price:Price){
     if(!price.until||!price.amount||busy||error)return
     const {plan,months,revision,amount}=price
@@ -135,8 +121,9 @@ export function Subscription({account}:{account:Account}){
       {success&&<div className="payment-success" role="status"><CheckCircle2/>Thanh toán thành công. Đã nhận {money(success.amount)}. Gói {success.plan} có hiệu lực đến hết {when(success.accessUntil)}.</div>}
       {!data.configured&&<p className="billing-hint">Chưa mở thanh toán QR. <AdminContact/> để mua hoặc gia hạn. Hãy ghi tên doanh nghiệp, gói và số tháng mong muốn.</p>}
       {review&&<aside role="alert">Đã nhận thông báo giao dịch cho đơn {latest.code}. Vui lòng giữ chứng từ, không chuyển thêm tiền và <AdminContact/> để đối chiếu.</aside>}
+      {pending&&updates.notice&&<p className="billing-hint" role="status">{updates.notice}</p>}
       {pending&&data.checkout&&!error?<Payment key={pending.code} checkout={data.checkout} order={pending}
-        disabled={busy} expires={expires} onCancel={cancel} onReload={()=>void load()}/>:<>
+        disabled={busy||updates.checking} expires={expires} onCancel={cancel} onReload={updates.check}/>:<>
         <div className="line"><h2>Chọn thời hạn</h2><div className="billing-terms" role="group" aria-label="Kỳ thanh toán">
           {terms.map(n=><button key={n} aria-pressed={term===n} onClick={()=>setTerm(n)}>{n} tháng</button>)}
         </div></div>

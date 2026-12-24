@@ -47,6 +47,9 @@ builder.Services.AddScoped<PayableReminders>();
 if (!cloud && LocalDatabase.Name == "vendorcheck") builder.Services.AddHostedService<LocalReminderSchedule>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddSingleton<SePaySettings>();
+builder.Services.AddSingleton<SePayClient>();
+builder.Services.AddSingleton<SubscriptionWatch>();
+builder.Services.AddScoped<SubscriptionPayments>();
 var dp = builder.Services.AddDataProtection()
     .SetApplicationName(cloud ? "VendorCheck.Cloud.v1" : "VendorCheck.Secure.v1." + LocalDatabase.Name);
 if (cloud)

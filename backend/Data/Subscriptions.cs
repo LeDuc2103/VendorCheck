@@ -25,12 +25,15 @@ public sealed class SubscriptionOrder
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? PaidAt { get; set; }
+    public DateTimeOffset? NextCheckAt { get; set; }
     public DateOnly? AccessUntil { get; set; }
 }
 
 public sealed class SubscriptionReceipt
 {
     public long TransactionId { get; set; }
+    public Guid? ApiId { get; set; }
+    public string? BankReference { get; set; }
     public Guid TenantId { get; set; }
     public required string Code { get; set; }
     public long Amount { get; set; }
@@ -81,6 +84,9 @@ public sealed partial class VendorCheckDbContext
         var receipt = model.Entity<SubscriptionReceipt>();
         receipt.HasKey(r => r.TransactionId);
         receipt.Property(r => r.TransactionId).ValueGeneratedNever();
+        receipt.Property(r => r.BankReference).HasMaxLength(160);
+        receipt.HasIndex(r => r.ApiId).IsUnique().HasFilter("\"ApiId\" IS NOT NULL");
+        receipt.HasIndex(r => new { r.Code, r.BankReference }).HasFilter("\"BankReference\" IS NOT NULL");
         receipt.HasOne<SubscriptionOrder>().WithMany().HasForeignKey(r => new { r.TenantId, r.Code })
             .HasPrincipalKey(o => new { o.TenantId, o.Code }).OnDelete(DeleteBehavior.Cascade);
         receipt.Property(r => r.Outcome).HasMaxLength(20);
@@ -89,7 +95,8 @@ public sealed partial class VendorCheckDbContext
         receipt.HasIndex(r => r.Code).IsUnique().HasFilter("\"Outcome\" = 'Applied'");
         receipt.HasIndex(r => r.ReceivedAt);
         receipt.ToTable(t => t.HasCheckConstraint("valid_subscription_receipt", """
-            "TransactionId" > 0 AND "Amount" > 0 AND "Outcome" IN ('Applied','AmountMismatch','Expired','Cancelled','Changed','Duplicate','Review','InvalidTime')
+            (("TransactionId" > 0 AND "ApiId" IS NULL) OR ("TransactionId" < 0 AND "ApiId" IS NOT NULL))
+            AND "Amount" > 0 AND "Outcome" IN ('Applied','AmountMismatch','Expired','Cancelled','Changed','Duplicate','Review','InvalidTime')
             AND (("ReviewedBy" IS NULL AND "ReviewedAt" IS NULL AND "Note" IS NULL) OR
                  ("ReviewedBy" IS NOT NULL AND "ReviewedAt" IS NOT NULL AND "Note" IS NOT NULL
                   AND length(btrim("Note")) >= 5 AND "Outcome" <> 'Applied'))

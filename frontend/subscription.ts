@@ -2,7 +2,7 @@ export type Price={plan:string,months:number,amount:number|null,revision:number,
 export type Order={code:string,plan:string,months:number,amount:number,status:string,createdAt:string,
   expiresAt:string,paidAt:string|null,accessUntil:string|null}
 export type Checkout={code:string,bank:string,bin:string,accountNumber:string,holder:string}
-export type Catalogue={tenantRevision:number,plan:string,accessUntil:string|null,now:string,today:string,configured:boolean,
+export type Catalogue={tenantRevision:number,plan:string,accessUntil:string|null,now:string,today:string,configured:boolean,reconcile?:boolean,
   prices:Price[],orders:Order[],checkout:Checkout|null}
 
 export const terms=[1,3,6,12]

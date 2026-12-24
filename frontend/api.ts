@@ -25,7 +25,7 @@ export function fromHistory(rows:SavedRow[]){
   return compare(side('factory'),side('vendor'))
 }
 
-export async function request<T>(path:string,data?:object,options?:{compress?:boolean}):Promise<T>{
+export async function request<T>(path:string,data?:object,options?:{compress?:boolean,signal?:AbortSignal}):Promise<T>{
   const headers:Record<string,string>={'Content-Type':'application/json','X-VendorCheck':'1'}
   let body:BodyInit|undefined
   if(data!==undefined){
@@ -43,7 +43,7 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
     throw error
   }
   const result=await fetch('/api/v1/'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',
-    headers,body,signal:AbortSignal.timeout(60000)}).catch(interrupted)
+    headers,body,signal:options?.signal??AbortSignal.timeout(60000)}).catch(interrupted)
   if(!result.ok){
     if(result.status===401) window.dispatchEvent(new Event('focus'))
     const errors:Record<number,string>={400:'Vui lòng kiểm tra lại dữ liệu đã nhập.',401:'Phiên đã kết thúc. Hãy đăng nhập lại.',
