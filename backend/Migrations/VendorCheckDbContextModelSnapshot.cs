@@ -697,7 +697,7 @@ namespace VendorCheck.Api.Migrations
 
                     b.ToTable("TrialRequests", t =>
                         {
-                            t.HasCheckConstraint("valid_trial_request", "\"Status\" IN ('New','Contacted','Granted','Closed')\nAND (\"Status\"='Granted') = (\"TenantId\" IS NOT NULL)\nAND \"Interest\" IN ('Trial','Basic','Pro','Demo')\nAND \"Source\" IN ('direct','facebook','instagram','tiktok','chodev','linkedin','zalo')\nAND \"Email\"=lower(btrim(\"Email\")) AND length(\"Email\")>0 AND length(\"Phone\")>0\nAND length(btrim(\"Company\"))>0 AND length(btrim(\"Contact\"))>0 AND length(\"ConsentVersion\")>0");
+                            t.HasCheckConstraint("valid_trial_request", "\"Status\" IN ('New','Contacted','Granted','Closed')\nAND (\"Status\"='Granted') = (\"TenantId\" IS NOT NULL)\nAND \"Interest\" IN ('Trial','Basic','Pro','Demo')\nAND \"Source\" IN ('direct','google','facebook','instagram','tiktok','chodev','linkedin','zalo')\nAND \"Email\"=lower(btrim(\"Email\")) AND length(\"Email\")>0 AND length(\"Phone\")>0\nAND length(btrim(\"Company\"))>0 AND length(btrim(\"Contact\"))>0 AND length(\"ConsentVersion\")>0");
                         });
                 });
 

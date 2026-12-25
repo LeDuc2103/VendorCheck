@@ -93,7 +93,7 @@ export function AuthGate({children}:{children:(account:Account, logout:()=>void)
     }catch{setMessage('Chưa đăng xuất được. Hãy kiểm tra kết nối và thử lại.')}
   }
 
-  if(!account&&!login&&!message&&(account===null||offline))return <Landing/>
+  if(!account&&!login&&!message)return <Landing/>
   return <>
     {offline?<div className="auth-state" role="alert"><p>{unavailable}</p>
       <button className="primary" onClick={()=>setRetry(n=>n+1)}>Thử lại</button></div>:

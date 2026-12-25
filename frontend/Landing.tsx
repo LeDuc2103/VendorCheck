@@ -4,8 +4,9 @@ import {ArrowRight,ArrowUpRight,ChevronDown,Check,CheckCircle2,ClipboardCheck,Cl
 import {Brand,Copyright} from './Shell.tsx'
 import {supportEmail} from './AdminContact.tsx'
 import {Privacy,Terms,TrialForm} from './TrialForm.tsx'
-import type {Interest} from './trials.ts'
-import './landing.css'
+import {channel,publicLink,type Interest,type Source} from './trials.ts'
+import {GuideLinks,GuidePage,type Guide} from './Guides.tsx'
+export {guides} from './Guides.tsx'
 
 const rows=[
   ['CT01','260.000','270.000','+10.000','Phụ cấp đêm','Kiểm tra phụ cấp đêm. Bảng kê cao hơn hợp đồng 10.000 đ.'],
@@ -52,13 +53,15 @@ function Example(){
   </div>
 }
 
-export function Landing(){
-  const [panel,setPanel]=useState<Dialog|null>(linkPanel)
+export function Landing({guide,logo}:{guide?:Guide,logo?:string}){
+  const [source,setSource]=useState<Source>('direct')
+  const [panel,setPanel]=useState<Dialog|null>(null)
   const [nav,setNav]=useState(false)
   const [busy,setBusy]=useState(false)
   const dialog=useRef<HTMLDialogElement>(null)
   const menu=useRef<HTMLButtonElement>(null)
   useEffect(()=>{
+    setSource(channel(location.search,document.referrer))
     const follow=()=>{
       setNav(false)
       setPanel(linkPanel())
@@ -85,17 +88,19 @@ export function Landing(){
     setPanel(null)
   }
   const trial=<button className="vc-action" onClick={()=>setPanel('Trial')}>Dùng thử 14 ngày<ArrowRight/></button>
+  const home=guide?publicLink('/',source):''
   return <div className="vc-landing" id="trang-chu">
     <header className="vc-mast"><div className="vc-wrap">
-      <a href="#trang-chu" onClick={()=>setNav(false)} aria-label="VendorCheck trang chủ"><Brand/></a>
+      <a href={home+'#trang-chu'} onClick={()=>setNav(false)} aria-label="VendorCheck trang chủ"><Brand logo={logo}/></a>
       <nav id="vc-navigation" className={nav?'is-open':''} onClick={()=>setNav(false)} aria-label="Giới thiệu sản phẩm">
-        <a href="#quy-trinh">Cách hoạt động</a><a href="#goi-dich-vu">Gói dịch vụ</a><a href="#giai-dap">Giải đáp</a>
+        <a href={home+'#quy-trinh'}>Cách hoạt động</a><a href={home+'#goi-dich-vu'}>Gói dịch vụ</a><a href={home+'#giai-dap'}>Giải đáp</a>
       </nav>
-      <div className="vc-head-actions"><a className="vc-login" href="#dang-nhap">Đăng nhập<ArrowUpRight/></a>
+      <div className="vc-head-actions"><a className="vc-login" href={home+'#dang-nhap'}>Đăng nhập<ArrowUpRight/></a>
         <button className="vc-action" onClick={()=>setPanel('Demo')}>Đặt lịch demo</button>
         <button className="vc-menu" ref={menu} aria-label="Menu" aria-expanded={nav} aria-controls="vc-navigation" onClick={()=>setNav(!nav)}>{nav?<X/>:<Menu/>}</button></div>
     </div></header>
     <main onClick={()=>setNav(false)}>
+      {guide?<GuidePage guide={guide} source={source} demo={()=>setPanel('Demo')}/>:<>
       <section className="vc-hero"><div className="vc-wrap">
         <div className="vc-copy">
           <div className="vc-eyebrow"><Factory/> Dành cho nhà máy & xưởng sản xuất</div>
@@ -122,14 +127,16 @@ export function Landing(){
             <button className="vc-action" onClick={()=>setPanel(name)}>{cta}<ArrowRight/></button></div>)}</div>
         <p className="vc-plan-note">Giới hạn áp dụng cho tài khoản và nhà thầu đang hoạt động. Các gói trả phí có kỳ 1, 3, 6 hoặc 12 tháng tùy thời điểm mở bán.</p>
       </div></section>
+      <GuideLinks source={source}/>
       <section className="vc-band" id="giai-dap"><div className="vc-wrap">
         <div><div className="vc-eyebrow">Giải đáp</div><h2>Câu hỏi thường gặp</h2>
           <button className="vc-play" onClick={()=>setPanel('Demo')}><Clock3/>Đặt lịch demo</button></div>
         <div>{faq.map(([question,answer])=><details key={question}><summary>{question}<ChevronDown/></summary><p>{answer}</p></details>)}</div>
       </div></section>
+      </>}
       <section className="vc-end"><div className="vc-wrap"><div><CheckCircle2/><h2>Thử đối soát một kỳ cùng đội ngũ của bạn</h2></div>{trial}</div></section>
     </main>
-    <div className="vc-wrap vc-bottom"><Brand/><div>
+    <div className="vc-wrap vc-bottom"><Brand logo={logo}/><div>
       <a href="#bao-mat">Quyền riêng tư</a><a href="#dieu-khoan">Điều khoản sử dụng</a>
       <a href={'mailto:'+supportEmail}>{supportEmail}</a>
     </div><Copyright/></div>

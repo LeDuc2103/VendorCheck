@@ -9,7 +9,6 @@ export async function browserServer(script){
   const browser=[process.env.CHROME_PATH,process.env.ProgramFiles+'/Google/Chrome/Application/chrome.exe',
     process.env['ProgramFiles(x86)']+'/Microsoft/Edge/Application/msedge.exe'].find(file=>file&&existsSync(file))
   assert.ok(browser,'Set CHROME_PATH to the Chrome or Edge executable')
-  const html=readFileSync('dist/index.html','utf8')
   const files=new Map()
   const types={js:'text/javascript',css:'text/css',svg:'image/svg+xml'}
   for(const name of readdirSync('dist/assets')){
@@ -17,16 +16,21 @@ export async function browserServer(script){
     files.set('/assets/'+name,[types[name.split('.').at(-1)],readFileSync('dist/assets/'+name)])
   }
   files.set('/vendorcheck-demo.mp4',['video/mp4',readFileSync('dist/vendorcheck-demo.mp4')])
-  files.set('/',['text/html',html.replace('</body>',()=>'<script>'+script+'</script></body>')])
+  for(const name of ['index.html','doi-soat-bang-cong-excel.html','theo-doi-cong-no-nha-thau.html']){
+    const html=readFileSync('dist/'+name,'utf8')
+    files.set(name==='index.html'?'/':'/'+name,['text/html',html.replace('</body>',()=>'<script>'+script+'</script></body>')])
+  }
   const server=createServer((req,res)=>{
     // Chrome's headless window can clamp the viewport. A same-origin frame gives exact CSS widths.
     if(req.url.startsWith('/viewport?')){
       const params=new URL(req.url,'http://127.0.0.1').searchParams
       const w=Number(params.get('width')),h=Number(params.get('height'))
+      const page=params.get('page')??'/'
+      if(files.get(page)?.[0]!=='text/html')return res.writeHead(404).end()
       const query=params.toString()
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
       return res.end('<!doctype html><body style="margin:0;overflow:hidden"><iframe style="border:0;display:block" width="'+w+
-        '" height="'+h+'" src="/?'+query+'"></iframe></body>')
+        '" height="'+h+'" src="'+page+'?'+query+'"></iframe></body>')
     }
     const file=files.get(req.url.split('?')[0])
     if(!file)return res.writeHead(404).end()

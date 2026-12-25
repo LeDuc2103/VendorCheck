@@ -16,7 +16,7 @@ public sealed class TrialRequestsController(VendorCheckDbContext db) : Controlle
     public record Input(
         [Required, MaxLength(200)] string Company, [Required, MaxLength(100)] string Contact,
         [Required, EmailAddress, MaxLength(254)] string Email, [Required, MaxLength(32)] string Phone,
-        [Required, RegularExpression("^(facebook|instagram|tiktok|chodev|linkedin|zalo|direct)$")] string Source,
+        [Required, RegularExpression("^(google|facebook|instagram|tiktok|chodev|linkedin|zalo|direct)$")] string Source,
         [Required, RegularExpression("^(Trial|Basic|Pro|Demo)$")] string Interest,
         [Required] bool? Consent, string? Website = null);
 

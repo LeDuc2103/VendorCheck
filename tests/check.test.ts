@@ -1,6 +1,6 @@
 import {actionsFor,latestRuns,settlement,type ReviewInfo} from '../frontend/approval.ts'
 import {vietQR} from '../frontend/subscription.ts'
-import {channel,sources} from '../frontend/trials.ts'
+import {channel,publicLink,sources} from '../frontend/trials.ts'
 import {overview} from '../frontend/overview.ts'
 import type {Run} from '../frontend/api.ts'
 import {costSeries,parseThreshold,type Cost} from '../frontend/costs.ts'
@@ -16,6 +16,13 @@ test('nguồn đăng ký chỉ giữ tên kênh, bỏ đường dẫn và thông
   assert.equal(channel('?utm_source=facebook','https://chodev.pro/p/sample'),'facebook')
   assert.equal(channel('','https://l.instagram.com/?tracking=private'),'instagram')
   assert.equal(channel('?utm_source=unlisted','https://chodev.pro/p/sample'),'chodev')
+  for(const origin of ['https://www.google.com/','https://google.com.vn/search?q=private','https://www.google.com.vn/'])
+    assert.equal(channel('',origin),'google')
+  for(const notSearch of ['https://google.com.test/','https://mail.google.com/','https://evilgoogle.com.vn/','file://www.google.com/'])
+    assert.equal(channel('',notSearch),'direct')
+  assert.equal(publicLink('/guide.html',channel('?gclid=hidden','https://www.google.com/search?q=private')),'/guide.html?utm_source=google')
+  assert.equal(publicLink('/',channel('?utm_source=chodev&tag=hidden','https://google.com/')),'/?utm_source=chodev')
+  assert.equal(publicLink('/',channel('','')),'/')
   assert.equal(channel('','https://notfacebook.com/'),'direct')
   assert.equal(channel('?utm_source=constructor','invalid'),'direct')
 })

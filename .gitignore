@@ -4,6 +4,7 @@
 [Ss]ecrets/
 [Cc]redentials/
 *.txt
+!/public/marketing/robots.txt
 *.password
 *.secret
 *.credentials
@@ -78,6 +79,8 @@ TestResults/
 *.xls*
 *.ods
 ~$*
+!/public/marketing/mau-doi-soat-bang-cong.xlsx
+!/public/marketing/mau-cong-no-nha-thau.xlsx
 !/docs/mau-hop-dong/Bang-cong.xlsx
 !/docs/mau-hop-dong/Bang-ke.xlsx
 !/docs/mau-hop-dong/Kiem-tra-hop-dong.xlsx

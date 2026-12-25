@@ -1734,11 +1734,15 @@ test('yêu cầu dùng thử · quyền riêng tư, nguồn khách, duyệt mộ
       DROP POLICY test_age ON "TrialRequests"; COMMIT;`})
   await act(old,'Grant','New',404)
   // The public form can accept a new request even before the daily purge.
-  await send({email:repeat,source:'instagram'})
+  await send({email:repeat,source:'google'})
   const fresh=(await query()).items
   assert.equal(fresh.length,1)
   assert.equal(fresh[0].email,repeat)
-  assert.equal(fresh[0].source,'instagram')
+  assert.equal(fresh[0].source,'google')
+  const viaGoogle=await query('?source=google')
+  assert.equal(viaGoogle.items[0].id,fresh[0].id)
+  assert.deepEqual(viaGoogle.counts,[{source:'google',status:'New',count:1}])
+  assert.equal((await query('?source=chodev')).items.length,0)
   await act(old,'Delete','New',404)
   await act(second,'Delete','New',404)
   await act(fresh[0].id,'Delete')

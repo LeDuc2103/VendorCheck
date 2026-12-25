@@ -8,6 +8,9 @@ import {createServer} from 'vite'
 const powerShell = ['-NoProfile','-NonInteractive','-File']
 const origin = 'https://127.0.0.1:5187'
 const backend = 'https://127.0.0.1:5189'
+const publicFiles=new Set(['/vendorcheck-demo.mp4','/vendorcheck-share.png','/sitemap.xml','/robots.txt',
+  '/mau-doi-soat-bang-cong.xlsx','/mau-cong-no-nha-thau.xlsx'])
+const publicGuides=new Set(['/doi-soat-bang-cong-excel.html','/theo-doi-cong-no-nha-thau.html'])
 const staticPath = /^\/(?:index\.html|@vite\/(?:client|env)|frontend\/vendorcheck\.svg|frontend\/[\w-]+\.(?:tsx?|css)|node_modules\/(?:vite\/dist\/client\/(?:env|client)\.mjs|\.vite\/deps\/[\w.-]+\.js(?:\.map)?))?$/
 
 function developmentTls() {
@@ -24,7 +27,7 @@ function developmentTls() {
 
 const tls = developmentTls()
 const web = await createServer({
-  publicDir: false,
+  publicDir: 'public/marketing',
   optimizeDeps: {entries:['index.html']},
   plugins: [{
     name:'vendorcheck-local',
@@ -33,10 +36,11 @@ const web = await createServer({
         const path = req.url.split('?')[0]
         const host = req.headers[':authority'] ?? req.headers.host
         if (host !== '127.0.0.1:5187' || (req.headers.origin && req.headers.origin !== origin) ||
-            (!path.startsWith('/api/') && !staticPath.test(path))) {
+            (!path.startsWith('/api/') && !staticPath.test(path) && !publicFiles.has(path) && !publicGuides.has(path))) {
           res.statusCode=404
           return res.end()
         }
+        if(publicGuides.has(path))req.url='/index.html'+req.url.slice(path.length)
         res.setHeader('X-Content-Type-Options','nosniff')
         res.setHeader('Referrer-Policy','no-referrer')
         res.setHeader('Cross-Origin-Resource-Policy','same-origin')

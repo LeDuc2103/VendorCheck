@@ -94,7 +94,10 @@ export function fixture(){
       window.writes.push({url,data})
       return Response.json({state:'Approved'})
     }
-    if(url==='auth/me')return role==='guest'?new Response('',{status:401}):Response.json(user)
+    if(url==='auth/me'){
+      window.sessionChecked=true
+      return role==='guest'?new Response('',{status:401}):Response.json(user)
+    }
     if(url==='admin/subscriptions')return Response.json({prices,receipts:[],orders:[],configuration:{ready:false}})
     if(url==='subscriptions'){
       if(window.review&&order?.status==='Pending')order.status='Review'

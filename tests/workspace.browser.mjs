@@ -74,7 +74,8 @@ async function scenario(sheet){
     await new Promise(resolve=>setTimeout(resolve,40))
     layouts(name)
   }
-  await wait(()=>q('footer')&&!q('.desktop-rail button:disabled'),'start')
+  // Static HTML has a footer before the app has bound event handlers.
+  await wait(()=>window.sessionChecked&&q('footer')&&!q('.desktop-rail button:disabled')&&(role==='guest'||!q('.vc-landing')),'start')
   await wait(()=>document.images.length&&[...document.images].every(i=>i.complete&&i.naturalWidth>0),'brand image')
   async function purchase(expired){
     await wait(()=>q('.offers'),'billing offers')

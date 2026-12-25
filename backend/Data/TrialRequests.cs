@@ -51,7 +51,7 @@ public sealed partial class VendorCheckDbContext
             "Status" IN ('New','Contacted','Granted','Closed')
             AND ("Status"='Granted') = ("TenantId" IS NOT NULL)
             AND "Interest" IN ('Trial','Basic','Pro','Demo')
-            AND "Source" IN ('direct','facebook','instagram','tiktok','chodev','linkedin','zalo')
+            AND "Source" IN ('direct','google','facebook','instagram','tiktok','chodev','linkedin','zalo')
             AND "Email"=lower(btrim("Email")) AND length("Email")>0 AND length("Phone")>0
             AND length(btrim("Company"))>0 AND length(btrim("Contact"))>0 AND length("ConsentVersion")>0
             """));

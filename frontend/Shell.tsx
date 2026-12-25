@@ -4,8 +4,8 @@ import {roleNames} from './approval.ts'
 import type {Account} from './Auth.tsx'
 import mark from './vendorcheck.svg'
 
-export function Brand(){
-  return <div className="vc-brand"><img width="36" height="36" src={mark} alt=""/>
+export function Brand({logo=mark}:{logo?:string}){
+  return <div className="vc-brand"><img width="36" height="36" src={logo} alt=""/>
     <span>Vendor<strong>Check</strong></span></div>
 }
 export function Copyright(){

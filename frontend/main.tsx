@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import React, {useState} from 'react'
-import {createRoot} from 'react-dom/client'
+import {createRoot,hydrateRoot} from 'react-dom/client'
 import {Package,LayoutDashboard,FileInput,ChartPie,ListChecks,History,ChartColumn,FileSignature,ClipboardCheck,Wallet,Download,FileSpreadsheet,ArrowRight,FlaskConical,RotateCcw,Search,UploadCloud,TriangleAlert} from 'lucide-react'
 import {summarize,filterRows,compare,entries,extraText,samples,statuses,suggest,type Sheet,type Result} from './check.ts'
 import './style.css'
@@ -17,6 +17,9 @@ import {Payables} from './Payables.tsx'
 import {RunList} from './RunList.tsx'
 import {request,fromHistory,type Catalog,type RunDetail,type Review} from './api.ts'
 import {AuthGate, type Account} from './Auth.tsx'
+import {guides,Landing} from './Landing.tsx'
+import './landing.css'
+import './guides.css'
 
 import {Shell,type Destination} from './Shell.tsx'
 import {Overview} from './Overview.tsx'
@@ -333,7 +336,11 @@ function App({account,logout}:{account:Account,logout:()=>void}){
       </>}</>}
   </Shell>
 }
-createRoot(document.getElementById('root')!).render(
+const root=document.getElementById('root')!
+const guide=guides.find(item=>item.path===location.pathname)
+const content=guide?<Landing guide={guide}/>:(
   <AuthGate>{(account,logout)=>account.role==='Admin'?<Admin logout={logout} account={account}/>:
     account.renewalOnly?<Renewal account={account} logout={logout}/>:<App account={account} logout={logout}/>}</AuthGate>
 )
+if(root.firstElementChild&&location.hash!=='#dang-nhap')hydrateRoot(root,content)
+else createRoot(root).render(content)
