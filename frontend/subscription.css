@@ -22,8 +22,8 @@
 .offers h2,.qr-info h2{font-size:24px}
 .offer-price{font-size:clamp(20px,2.4vw,28px);font-weight:700;margin-top:12px}
 .offer-price span{font-size:14px;font-weight:400}
-.offers article>:last-child{margin-top:auto;position:relative;top:5px}
-.offers article button{min-height:44px}
+.offers article>:last-child{margin-top:auto;min-height:var(--control-height)}
+.offers article>div:last-child{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .qr-checkout{grid-template-columns:minmax(260px,2fr) minmax(0,3fr);align-items:center}
 .qr-side{display:grid;justify-items:center;gap:10px;text-align:center}
 .qr-side>svg{display:block;max-width:100%;height:auto}
@@ -62,11 +62,11 @@
 .trial-note p{margin-top:6px}
 .price-row{gap:6px;padding:6px 0;justify-content:space-between;font-variant-numeric:tabular-nums}
 .price-row strong{margin-left:auto}
-.billing-admin .price-row .link{padding:6px;gap:4px;min-height:40px}
+.billing-admin .price-row .link{padding:6px;gap:5px;min-height:var(--control-height)}
 .billing-admin .price-row svg{width:15px}
 .billing-admin form.price-editor{margin:0;background:#edf8f6;border-radius:10px;padding:12px}
-.billing-admin .price-editor .buttons{gap:6px}
-.billing-admin .price-editor button{padding:8px 10px}
+.billing-admin .price-editor .buttons{width:100%;gap:8px}
+.billing-admin .price-editor button{padding:8px 10px;flex:1 1 auto}
 .expiry-row{font-weight:600;gap:8px 16px}
 .expiry-row span{font-weight:400}
 .receipt{padding:14px 0}
@@ -88,7 +88,6 @@
   .subscriptions .billing-terms button{padding:6px 2px;font-size:13px;white-space:normal}
   .billing-guide{padding:14px}
   .billing-guide summary{font-size:14px}
-  .billing-admin .price-row button{min-height:44px}
   .offers article button,.qr-info .buttons button{width:100%}
   .renewal>header{gap:8px}
   .renewal>header button{padding:7px 9px}

@@ -25,6 +25,21 @@ async function scenario(sheet){
     frameElement.height=h
     if(innerWidth!==w)throw Error('Viewport '+innerWidth+' instead of '+w)
   }
+  function checkControls(page,w){
+    const groups='.meta,.mapping,.tools,.run-actions,.grid .line,.admin .record,.admin form:has([name=workRole]),.payable-filters,.cost-filters,.billing-terms'
+    for(const row of document.querySelectorAll(groups)){
+      const controls=row.querySelectorAll('select,input:not(.search input),.search,button')
+      const boxes=[...controls].map(el=>el.getBoundingClientRect()).filter(r=>r.width)
+      for(const [i,box] of boxes.entries()){
+        if(box.height<44)issues.push(page+' '+w+' '+row.className+' height '+box.height)
+        for(const other of boxes.slice(0,i)){
+          if(box.bottom<=other.top||other.bottom<=box.top)continue
+          if(Math.abs(box.top-other.top)>1||Math.abs(box.height-other.height)>1)
+            issues.push(page+' '+w+' misaligned '+row.className+' controls')
+        }
+      }
+    }
+  }
   function layouts(page){
     if(!q('footer')?.textContent.includes('LÊ VĂN TÚC'))throw Error(page+' footer')
     if(role==='guest'){
@@ -40,6 +55,10 @@ async function scenario(sheet){
     for(const [w,h] of [[320,640],[360,800],[375,812],[390,844],[430,932],[667,375],[760,960],
       [768,1024],[820,1180],[1024,768],[1100,900],[1180,820],[1280,720],[1440,960],[1920,1080]]){
       viewport(w,h)
+      checkControls(page,w)
+      const [factory,vendor]=[...document.querySelectorAll('.mapping')].map(el=>el.querySelector('select').getBoundingClientRect())
+      if(vendor&&factory.right<=vendor.left&&Math.abs(factory.top-vendor.top)>1)
+        issues.push(page+' '+w+' Excel columns misaligned')
       const root=document.documentElement
       if(root.scrollWidth>root.clientWidth+1){
         const culprit=[...document.querySelectorAll('main *')].find(el=>el.getBoundingClientRect().right>root.clientWidth+2&&!el.closest('.scroll,.payable-table-wrap'))
@@ -48,6 +67,11 @@ async function scenario(sheet){
       if(role==='guest'){
         const cover=q('.auth-cover').getBoundingClientRect(),panel=q('.auth-panel').getBoundingClientRect()
         const footer=q('footer').getBoundingClientRect()
+        const fields=[...document.querySelectorAll('.auth form label>span,.auth form .primary')].filter(el=>el.offsetWidth)
+        const methods=[...document.querySelectorAll('.otp-methods button')]
+        if(fields.some(el=>el.offsetHeight<44||el.offsetHeight!==fields[0].offsetHeight)||
+          methods.some(el=>el.offsetHeight<44||el.offsetWidth!==methods[0].offsetWidth))
+          issues.push(page+' '+w+' auth control size')
         if(cover.left!==0||q('.auth-cover').offsetTop!==0||Math.abs(panel.right-root.clientWidth)>1||
           (w>760?Math.abs(cover.right-panel.left)>1||Math.abs(cover.bottom-footer.bottom)>1:
           Math.abs(cover.bottom-panel.top)>1||Math.abs(cover.right-root.clientWidth)>1)||
@@ -60,6 +84,8 @@ async function scenario(sheet){
       if(role!=='guest'&&w<=760){
         const nav=q('.mobile-nav').getBoundingClientRect()
         if(nav.height<44||Math.abs(nav.bottom-h)>1)issues.push(page+' mobile navigation '+w)
+        const icons=[...document.querySelectorAll('.mobile-nav button svg')].map(el=>el.getBoundingClientRect().top)
+        if(Math.max(...icons)-Math.min(...icons)>1)issues.push(page+' mobile icons '+w)
       }
       if(role!=='guest'&&w>760&&!q('.desktop-rail').offsetWidth)issues.push(page+' sidebar '+w)
     }
@@ -282,7 +308,8 @@ async function scenario(sheet){
       const bytes=Uint8Array.from(atob(sheet),c=>c.charCodeAt(0))
       for(const [index,input] of document.querySelectorAll('.upload input').entries()){
         const files=new DataTransfer()
-        files.items.add(new File([bytes],'sheet-'+index+'.xlsx'))
+        const name=index?'Bảng kê.xlsx':'Bảng tổng hợp chấm công theo ca của toàn bộ nhân viên nhà máy đã được kiểm tra và xác nhận.xlsx'
+        files.items.add(new File([bytes],name))
         input.files=files.files
         input.dispatchEvent(new Event('change',{bubbles:true}))
         await wait(()=>document.querySelectorAll('.mapping').length===index+1&&!input.disabled,'read Excel '+index)

@@ -14,13 +14,15 @@
 .counters article:nth-child(2) strong{color:#007863}
 .counters article:nth-child(3) strong{color:#ab4e1c}
 .admin form,.admin .record{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:14px}
-.admin label{display:grid;gap:5px;font-weight:600;flex:1;min-width:160px}
-.admin input,.admin select,.meta select{height:42px;min-width:0;width:100%;padding:8px 10px;background:white;border:1px solid #cbd8e0;border-radius:8px;font-weight:400}
+.admin label{display:grid;gap:var(--field-gap);font-weight:600;flex:1;min-width:160px}
+.admin input,.admin select{min-width:0;width:100%;padding:8px 10px;background:white;border:1px solid #cbd8e0;border-radius:9px;font-weight:400}
+.company-table th:nth-child(3){text-align:left}
 .admin .picker{max-width:310px}
 .admin table form{margin:0;flex-wrap:nowrap}
 .admin table input{width:146px}
 .admin table .buttons,.admin .record .buttons{margin:0;justify-content:flex-end;flex-wrap:wrap}
 .admin .danger{color:#ac4220;background:#fff8f5;border-color:#ffd5c7}
+.admin .danger:hover:not(:disabled){color:#912f12;background:#ffe9e1;border-color:#e9a58e}
 .admin .notice,.admin .issued{background:#e0f7ef;color:#005441;border-radius:10px;padding:14px 18px}
 .admin .issued input{max-width:420px;margin:0 0 10px;font-family:monospace}
 .admin .record{justify-content:space-between;align-items:center;padding:14px 0;margin:0;border-bottom:1px solid #e2e9ee}
@@ -41,7 +43,21 @@
 .plans h2{font-size:26px;margin:10px 0}
 .plans h2+p{margin-bottom:6px}
 .plans article{margin:0}
-.admin .record select{width:auto;min-width:124px}
+.admin .record:has(>label){align-items:end}
+.admin .record>label+.buttons{margin-left:auto}
+.admin .record>div:first-child{align-self:center}
+.admin .plan-access{display:grid;grid-template-columns:minmax(0,1fr) 300px 240px}
+.admin .plan-access form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;margin:0}
+@media(max-width:1220px){
+ .admin .plan-access{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin .plan-access>div{grid-column:1/-1}
+}
+@media(max-width:880px){
+ .admin .plan-access form{grid-template-columns:minmax(0,1fr);gap:8px}
+}
+@media(max-width:520px){
+ .admin .plan-access{grid-template-columns:minmax(0,1fr)}
+}
 .expiry{margin-top:16px;border-radius:10px;padding:14px 18px;background:#fff5de;color:#744502}
 .expiry strong{display:block;margin:2px 0}
 .expiry.urgent{background:#ffebe5;color:#8a321d}
@@ -49,4 +65,5 @@
 @media(max-width:700px){
  .admin .edit-phone,.admin .record form{width:100%}
  .admin .record button{white-space:normal;overflow-wrap:anywhere}
+ .admin .record .buttons>button{flex:1 1 auto;padding-inline:8px}
 }

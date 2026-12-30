@@ -2,8 +2,8 @@
 .costs{margin-top:20px;grid-template-columns:minmax(0,1fr);font-variant-numeric:tabular-nums}
 .admin .costs article{margin:0}
 .costs article{margin:0;min-width:0;padding:19px 21px}
-.costs .cost-filters label,.costs .cost-watch label{gap:6px;min-width:0;font-weight:600}
-.costs select,.cost-watch input{min-width:0;height:42px;padding:8px 12px;margin:0;width:100%;border:1px solid #cbd8e0;border-radius:8px;background:white;font-weight:400}
+.costs .cost-filters label,.costs .cost-watch label{gap:var(--field-gap);min-width:0;font-weight:600}
+.costs select,.cost-watch input{min-width:0;padding:8px 10px;margin:0;width:100%;border:1px solid #cbd8e0;border-radius:9px;background:white;font-weight:400}
 .costs input[aria-invalid=true]{border-color:#ad4624}
 .costs input:focus-visible,.costs button:focus-visible,.costs select:focus-visible{outline:2px solid #007863;outline-offset:2px}
 .cost-filters{grid-template-columns:minmax(0,2fr) repeat(2,minmax(150px,1fr));align-items:end}

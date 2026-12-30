@@ -81,6 +81,11 @@ async function exercise(){
     frameElement.width=w
     frameElement.height=h
     check(innerWidth===w&&document.documentElement.scrollWidth<=w+1,'Overflow '+w)
+    for(const row of document.querySelectorAll('.vc-head-actions,.vc-ctas')){
+      const controls=[...row.children].filter(el=>el.offsetWidth)
+      check(controls.every(el=>el.offsetHeight>=44&&el.offsetHeight===controls[0].offsetHeight),
+        'Button height '+row.className+' at '+w)
+    }
   }
   frameElement.width=390
   frameElement.height=844
@@ -104,6 +109,8 @@ async function exercise(){
     q('aside button').click()
     await wait(()=>q('dialog[open] .vc-intake'),'Open callback')
     const form=q('.vc-intake')
+    check(q('.vc-close').offsetWidth>=44&&q('.vc-close').offsetHeight>=44,'Close target')
+    check([...form.querySelectorAll('label input:not([type=checkbox])')].every(el=>el.offsetHeight>=44),'Contact fields')
     for(const [key,value] of Object.entries({company:'Nhà máy mẫu',contact:'Người thử',email:'abc@example.invalid',phone:'0901234567'}))
       form.elements[key].value=value
     form.elements.consent.click()

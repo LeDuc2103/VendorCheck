@@ -1,7 +1,7 @@
 .auth-state,.auth{min-height:100vh;min-height:100dvh;display:grid}
 .auth-home{text-decoration:none}
 .auth-state{place-content:center;justify-items:center;gap:18px;padding:32px;text-align:center}
-.auth{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr auto;background:white}
+.auth{--auth-control:54px;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr auto;background:white}
 .auth-cover{
  grid-row:1/-1;isolation:isolate;position:relative;overflow:hidden;display:flex;flex-direction:column;
  justify-content:space-between;align-items:flex-start;gap:clamp(18px,3vh,38px);color:white;
@@ -12,33 +12,33 @@
 .auth-cover .vc-brand img{width:1.65em;height:1.65em}
 .auth-cover::before,.auth-cover::after{content:"";position:absolute;z-index:-1;width:460px;height:460px;right:-274px;top:-247px;border:1px solid #8bf5ea20;border-radius:50%;box-shadow:0 0 0 27px #65ead409,0 0 0 55px #65ead409,0 0 0 92px #65ead409}
 .auth-cover::after{inset:auto auto -380px -100px}
-.auth-intro h2{display:block;font-size:clamp(30px,min(3.55vw,6.7vh),72px);line-height:1.16;letter-spacing:-.036em;font-weight:680}
+.auth-intro h2{display:block;text-wrap:balance;font-size:clamp(30px,min(3.55vw,6.7vh),72px);line-height:1.24;letter-spacing:-.036em;font-weight:680}
 .auth-intro strong{color:#64e4cc;font-weight:inherit}
-.auth-intro p{font-size:clamp(16px,1.15vw,21px);max-width:29em;color:#d5e3ed;line-height:1.62;margin:1em 0 0}
+.auth-intro p{text-wrap:pretty;font-size:clamp(16px,1.15vw,21px);max-width:29em;color:#d5e3ed;line-height:1.62;margin:1em 0 0}
 .auth-art{display:block;width:100%;max-width:75vh;align-self:center;filter:drop-shadow(0 16px 20px #001b3126)}
 .auth-privacy{display:flex;align-items:center;gap:9px;font-size:clamp(13px,.85vw,16px);color:#e0f2f4}
 .auth-privacy svg{color:#63dfc6;width:1.35em;flex-shrink:0}
 .auth-panel{display:grid;place-items:center;padding:clamp(36px,7vh,76px) 5vw 28px}
 .auth form{width:min(100%,clamp(420px,27vw,500px));color:#152f42;font-size:15px}
-.auth form h1{font-size:clamp(34px,2.4vw,44px);letter-spacing:-1.2px;line-height:1.25;margin:0 0 10px}
+.auth form h1{text-wrap:balance;font-size:clamp(34px,2.4vw,44px);letter-spacing:-1.2px;line-height:1.25;margin:0 0 10px}
 .auth form p{font-size:16px;margin-bottom:32px}
-.auth label{display:block;font-weight:600;margin:18px 0 0}
+.auth label{display:grid;gap:var(--field-gap);font-weight:600;margin-top:18px}
 .auth label span{display:flex;align-items:center;gap:11px;border:1px solid #c9d6df;
-  border-radius:10px;padding-left:15px;height:54px;margin-top:7px;color:#607888}
+  border-radius:10px;padding-left:15px;min-width:0;min-height:var(--auth-control);color:#536e80}
 .auth label span:focus-within{border-color:#00856d;box-shadow:0 0 0 3px #00856d1c}
 .auth label svg{flex-shrink:0;width:18px;height:18px}
 .auth label input{border:none;outline:0;padding:0 8px 0 0;flex:1;min-width:0;
-  font-size:15px;font-weight:400;color:#152f42;background:transparent}
-.auth label input::placeholder{color:#738493}
-.auth label button,.auth-switch button{border:0;background:transparent;padding:12px}
+  font-size:16px;font-weight:400;color:#152f42;background:transparent}
+.auth label input::placeholder{color:#607285;opacity:1}
+.auth label button,.auth-switch button{border:0;background:transparent;min-height:var(--control-height)}
 .auth-error{color:#9d311e;padding:12px;background:#fff0eb;margin-top:18px;border-radius:8px}
-.auth form .primary{width:100%;border-radius:10px;font-size:16px;min-height:54px;margin-top:26px;gap:12px}
+.auth form .primary{width:100%;border-radius:10px;font-size:16px;min-height:var(--auth-control);margin-top:24px;gap:12px}
 .auth form .primary:hover:not(:disabled){background:#005f51;color:#fff}
-.auth-switch{display:flex;align-items:center;justify-content:center;color:#546b7b;margin-top:24px}
-.auth-switch button{font-weight:700;color:#007562;padding:7px}
+.auth-switch{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 12px;color:#546b7b;margin-top:16px}
+.auth-switch button{font-weight:600;color:#007562;padding:8px}
 .auth-switch button:hover{text-decoration:underline}
 .auth input:focus-visible{outline:none}
-.auth label span button{min-width:46px;min-height:46px}
+.auth label span button{width:calc(var(--auth-control) - 2px);align-self:stretch;padding:0;flex:none;border-radius:9px}
 .signin-help{display:grid;justify-items:center;gap:3px;text-align:center;margin-top:26px;font-size:14px;color:var(--secondary)}
 .signin-help .admin-contact,.support-email{display:inline-flex;align-items:center;min-height:30px;vertical-align:middle}
 .support-email{gap:7px;color:var(--secondary);font-size:14px;text-decoration:none}
@@ -55,7 +55,7 @@
  .auth-art{max-width:62vh}
  .auth form p{margin-bottom:20px}
  .auth label{margin-top:14px}
- .auth label span,.auth form .primary{height:48px;min-height:48px}
+ .auth{--auth-control:48px}
  .signin-help{margin-top:18px}
 }
 @media(max-width:760px){
@@ -67,10 +67,9 @@
  .auth-panel{padding:30px max(6vw,env(safe-area-inset-right)) 18px max(6vw,env(safe-area-inset-left))}
  .auth form h1{font-size:29px}
  .auth form p{font-size:14px;margin-bottom:20px}
- .auth label input{font-size:16px}
- .auth-switch,.signin-help,.support-email{font-size:13px;text-align:center}
+ .auth-switch,.signin-help,.support-email{font-size:14px;text-align:center}
  .signin-help{gap:0;margin-top:18px}
- .signin-help .admin-contact,.support-email{min-height:40px}
+ .signin-help .admin-contact,.support-email{min-height:var(--control-height)}
 }
 @media(max-height:700px) and (max-width:760px){
  .auth-cover{padding-block:max(16px,env(safe-area-inset-top)) 16px}
@@ -92,4 +91,3 @@
 .auth label input.otp-code{letter-spacing:.45em;font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
 .auth form p.otp-help{margin:12px 0 0;font-size:14px}
 .auth-switch+.auth-switch{margin-top:6px}
-.auth-switch{flex-wrap:wrap}

@@ -281,7 +281,7 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
           :'Sau khi kỳ đối soát được Trưởng phòng hoặc Chủ doanh nghiệp bấm Duyệt và khóa kỳ, khoản phải trả sẽ xuất hiện tự động tại đây.'}</p>
       </article>:summary&&analysis&&<>
         {summary.pendingReversalCount>0&&<div className="payable-banner reversal-banner" role="status">
-          <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+          <div>
             <RotateCcw aria-hidden="true"/>
             <span><strong>{summary.pendingReversalCount} yêu cầu hủy/đảo thanh toán đang chờ duyệt</strong></span>
           </div>
@@ -293,7 +293,7 @@ export function Payables({account,adminPath,companyName,userId,initialRunId,disa
         </div>}
 
         {summary.overdueCount>0&&<div className="payable-banner" role="status">
-          <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+          <div>
             <AlertTriangle aria-hidden="true"/>
             <span><strong>{summary.overdueCount} kỳ công nợ quá hạn</strong> · Tổng số dư quá hạn <strong>{money(summary.totalOverdue)}</strong></span>
           </div>

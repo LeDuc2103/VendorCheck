@@ -271,7 +271,7 @@ export function Admin({logout,account}:{logout:()=>void,account:Account}){
           <article><h2>Gói của từng doanh nghiệp</h2>
             <p>Chỉ tính mục đang hoạt động. Hạ gói giữ nguyên dữ liệu. Khi đạt giới hạn, cần khóa hoặc ngừng một mục trước khi thêm hay kích hoạt lại.</p>
             {!data.companies.length&&<p className="empty">Chưa có doanh nghiệp.</p>}
-            {data.companies.map(c=><div key={c.tenantId} className="record">
+            {data.companies.map(c=><div key={c.tenantId} className="record plan-access">
               <div><strong>{c.name} · {c.plan}</strong><p>{c.tenantId.slice(0,8)} · {date(c.accessUntil)} · {status(c)}
                 {!c.isBlocked&&days(c)>=0&&days(c)<=7?' · Còn '+days(c)+' ngày':''}</p></div>
               <form key={c.revision} onSubmit={e=>{
@@ -290,9 +290,12 @@ export function Admin({logout,account}:{logout:()=>void,account:Account}){
                 if(name===c.plan) return
                 mutate('admin/companies/'+c.tenantId+'/access',{revision:c.revision,plan:name},'Đã đổi gói. Hạn sử dụng được giữ nguyên.',
                   'Đổi '+c.name+' sang '+name+' và yêu cầu đăng nhập lại?')
-              }}><select name="plan" aria-label={'Gói của '+c.name} defaultValue={c.plan}>
-                {data.plans.map(p=><option key={p.name}>{p.name}</option>)}
-              </select><button className="primary">Đổi gói</button></form>
+              }}>
+                <label>Gói dịch vụ<select name="plan" aria-label={'Gói của '+c.name} defaultValue={c.plan}>
+                  {data.plans.map(p=><option key={p.name}>{p.name}</option>)}
+                </select></label>
+                <button className="primary">Đổi gói</button>
+              </form>
             </div>)}
           </article>
         </>}
