@@ -106,9 +106,31 @@ async function scenario(sheet){
   async function purchase(expired){
     await wait(()=>q('.offers'),'billing offers')
     layouts('Bảng giá')
-    if(new URLSearchParams(location.search).has('disabled')){
+    const params=new URLSearchParams(location.search)
+    if(params.has('disabled')){
       if(!q('.billing-hint .admin-contact')||q('.offers button:enabled,.qr-checkout')||window.writes.length)
         throw Error('QR must be unavailable before configuration')
+      return
+    }
+    if(params.has('upgrade')){
+      let confirmation=''
+      window.confirm=message=>{confirmation=message;return true}
+      if(!q('.offers article:first-child button:enabled')?.textContent.includes('Gia hạn Basic'))throw Error('Basic renewal')
+      q('.offers article:last-child button').scrollIntoView({block:'center'})
+      click('.offers','Nâng cấp lên Pro')
+      await wait(()=>q('.qr-side svg[width="242"]'),'upgrade QR')
+      const qr=q('.qr-side svg[width="242"]').getBoundingClientRect()
+      if(qr.top<0||qr.bottom>q('.mobile-nav').getBoundingClientRect().top)throw Error('Upgrade QR off screen')
+      const order=window.writes.find(x=>x.url==='subscriptions/orders')?.data
+      if(order?.plan!=='Pro'||order.months!==1||order.amount!==100000||!confirmation.includes('31/07/2027')||
+        !q('.qr-info').textContent.includes('100.000')||!q('.subscription-summary h2').textContent.includes('Basic')||
+        q('.payment-success'))throw Error('Pro upgrade quote or pending state')
+      q('.qr-info .buttons').scrollIntoView({block:'center'})
+      window.paid=true
+      await wait(()=>q('.payment-success')?.textContent.includes('Gói Pro')&&q('.rail-plan')?.textContent.includes('Gói Pro'),'active Pro')
+      if(q('.payment-success').getBoundingClientRect().bottom<=0)throw Error('Payment confirmation off screen')
+      if(q('.qr-checkout')||!q('.offers').textContent.includes('Gia hạn Pro')||!q('.offers article:first-child .admin-contact')||
+        !q('.subscription-summary').textContent.includes('31/07/2027'))throw Error('Active Pro, renewal and downgrade')
       return
     }
     if(!q('.offers article:first-child .admin-contact')&&!q('.offers article:first-child button:disabled'))throw Error('Unpriced plan')
@@ -120,7 +142,6 @@ async function scenario(sheet){
     if(!q('.qr-info').textContent.includes('VCK0123456789ABCDEF')||q('.qr-side img'))throw Error('Bank transfer')
     if(!q('.qr-info [role=status]')?.textContent.includes('Đang chờ SePay')||q('.payment-success'))throw Error('Pending status')
     layouts('QR')
-    const params=new URLSearchParams(location.search)
     if(params.has('manual')){
       click('.qr-info','Kiểm tra giao dịch')
       await wait(()=>q('.payment-success'),'API reconciliation')
@@ -386,7 +407,7 @@ test('giao diện VendorCheck theo vai trò tại 15 kích thước',async t=>{
   const script='('+fixture.toString()+')();('+scenario.toString()+')('+JSON.stringify(sheet)+').then(()=>parent.document.body.dataset.test="passed",e=>parent.document.body.dataset.test=e.message)'
   const server=await browserServer(script)
   t.after(server.close)
-  for(const role of ['guest','Owner','Reconciler','Accountant','Manager','Admin','Owner&expired=1','Owner&expired=1&disabled=1','Owner&manual=1','Owner&auto=1','Owner&auto=1&resume=1','Owner&offlineWatch=1']){
+  for(const role of ['guest','Owner','Reconciler','Accountant','Manager','Admin','Owner&expired=1','Owner&expired=1&disabled=1','Owner&upgrade=1','Owner&manual=1','Owner&auto=1','Owner&auto=1&resume=1','Owner&offlineWatch=1']){
     await t.test(role,()=>checkBrowser(server,'width=390&height=844&long=1&role='+role,'1440,960'))
   }
 })

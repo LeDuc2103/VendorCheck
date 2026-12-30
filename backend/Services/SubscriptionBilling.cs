@@ -19,9 +19,10 @@ public static class SubscriptionBilling
     public static bool IsBuyer(Account actor) => actor.Role == "Owner" && actor.WorkRole == "Owner";
     public static bool CanBuy(Tenant tenant, string plan) =>
         !tenant.IsBlocked && tenant.AccessUntil.HasValue &&
-        (tenant.Plan == plan || tenant.Plan == "Trial" || tenant.AccessUntil < AccessScope.Today);
+        (tenant.Plan == plan || tenant.Plan == "Trial" || tenant.AccessUntil < AccessScope.Today ||
+         (tenant.Plan == "Basic" && plan == "Pro"));
 
-    // AccessUntil is inclusive. Preserve all unexpired days, including the rest of Trial.
+    // AccessUntil is inclusive. Keep all remaining days on renewal and on upgrades from Trial or Basic.
     public static DateOnly? Extend(DateOnly? current, int months, DateOnly today)
     {
         if (current == null || months is not (1 or 3 or 6 or 12)) return null;

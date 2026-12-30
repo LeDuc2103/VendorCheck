@@ -58,7 +58,8 @@ Khách không tự đăng ký. Khóa một tài khoản, thay số nhận OTP ho
 - **Admin** mở **Gói dịch vụ** → **Đặt giá** hoặc **Sửa** ở từng kỳ 1, 3, 6, 12 tháng của Basic và Pro. Nhập tổng giá VND của kỳ. Trial miễn phí. Các kỳ chưa đặt giá đều đóng. Xem [thiết lập SePay](docs/vercel.md#thanh-toán-gói-qua-sepay) trước khi mở bán.
 - **Chủ doanh nghiệp** vào **Gói dịch vụ**, chọn kỳ, kiểm tra giá và hạn dự kiến, xác nhận tạo đơn rồi quét VietQR. Giữ nguyên số tiền và nội dung. Máy chủ xác nhận tiền vào qua webhook. Theo dõi kết quả trong **Lịch sử đơn hàng**.
 - Khi chờ thanh toán, trang tự cập nhật ngay sau xác nhận từ máy chủ. Nếu thiếu webhook, có thể bật [đối soát dự phòng qua SePay API v2](docs/vercel.md#đối-soát-qua-sepay-api-v2) bằng token riêng phía máy chủ.
-- Khi mua từ Trial, gói mới có hiệu lực ngay và giữ ngày còn lại. Gói trả phí đang còn hạn chỉ tự gia hạn cùng gói. Muốn đổi gói khi còn hạn, dùng **Liên hệ quản trị viên**. Khi hết hạn, có thể chọn lại Basic hoặc Pro. Xem [cách tính hạn và xử lý khoản cần đối chiếu](docs/van-hanh.md#mua-gói-và-đối-chiếu-sepay).
+- Khi Basic còn hạn, chọn **Nâng cấp lên Pro** và thanh toán đủ giá Pro của kỳ đã chọn. Pro có hiệu lực ngay khi hệ thống xác nhận thanh toán. Toàn bộ thời gian Basic còn lại chuyển thành thời gian dùng Pro và được cộng thêm kỳ vừa mua.
+- Mua từ Trial cũng giữ số ngày còn lại. Khách có thể tự gia hạn cùng gói. Để chuyển xuống Basic khi Pro còn hạn, chọn **Liên hệ quản trị viên**. Khi hết hạn, có thể chọn lại Basic hoặc Pro. Xem [cách tính hạn và xử lý khoản cần đối chiếu](docs/van-hanh.md#mua-gói-và-đối-chiếu-sepay).
 
 ### Tổng quan công việc
 

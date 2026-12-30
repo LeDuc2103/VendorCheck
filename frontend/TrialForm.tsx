@@ -20,13 +20,15 @@ export function Privacy(){
 
 export function Terms(){
   return <div className="vc-policy">
-    <p>Điều khoản sử dụng VendorCheck từ ngày 24/12/2026. Đơn vị vận hành và hỗ trợ là LÊ VĂN TÚC.</p>
+    <p>Điều khoản sử dụng VendorCheck từ ngày 24/12/2026. Mục mua và gia hạn cập nhật ngày 30/12/2026. Đơn vị vận hành và hỗ trợ là LÊ VĂN TÚC.</p>
     <h3>Dùng thử và tài khoản</h3>
     <p>Gửi yêu cầu chưa tạo tài khoản. Sau khi xác minh, quản trị viên có thể cấp Trial miễn phí 14 ngày, gồm ngày cấp theo giờ Việt Nam. Không tự động thu phí. Mỗi người dùng tài khoản riêng, giữ bí mật mật khẩu và OTP, báo ngay khi nghi ngờ mất quyền kiểm soát.</p>
     <h3>Trách nhiệm của doanh nghiệp</h3>
     <p>Chỉ xử lý dữ liệu mà doanh nghiệp được phép sử dụng. Ưu tiên dữ liệu giả hoặc đã ẩn danh khi thử. Doanh nghiệp kiểm tra đơn giá, bảng công, kết quả và chứng từ trước khi phê duyệt. VendorCheck chỉ ghi nhận các khoản đã trả nhà thầu bên ngoài hệ thống.</p>
     <h3>Mua và gia hạn</h3>
-    <p>Chủ doanh nghiệp kiểm tra gói, số tiền và thời hạn trên đơn trước khi chuyển khoản. Thanh toán qua QR áp dụng cho phí dịch vụ. Hết hạn, chủ doanh nghiệp có thể đăng nhập bằng OTP để gia hạn nếu doanh nghiệp không bị khóa. Đổi gói còn hạn hoặc cần đối soát giao dịch, liên hệ <a href={'mailto:'+supportEmail}>{supportEmail}</a>.</p>
+    <p>Chủ doanh nghiệp kiểm tra gói, số tiền và thời hạn trên đơn trước khi chuyển khoản. Thanh toán qua QR áp dụng cho phí dịch vụ.</p>
+    <p>Khi nâng từ Basic lên Pro, doanh nghiệp thanh toán đủ giá Pro của kỳ đã chọn. Pro có hiệu lực ngay khi hệ thống xác nhận thanh toán. Doanh nghiệp giữ toàn bộ thời gian Basic còn lại và được cộng thêm kỳ vừa mua.</p>
+    <p>Khi hết hạn, chủ doanh nghiệp có thể đăng nhập bằng OTP để gia hạn nếu doanh nghiệp không bị khóa. Để chuyển xuống Basic khi Pro còn hạn hoặc đối soát giao dịch, liên hệ <a href={'mailto:'+supportEmail}>{supportEmail}</a>.</p>
   </div>
 }
 

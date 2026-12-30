@@ -64,7 +64,7 @@ export async function request<T>(path:string,data?:object,options?:{compress?:bo
         const conflict=await result.json().catch(()=>null)
         if(conflict?.code==='order_review')throw Error('Vui lòng liên hệ quản trị viên để đối chiếu đơn trước.')
         if(conflict?.code==='order_pending')throw Error('Doanh nghiệp đang có đơn chờ thanh toán. Hãy kiểm tra đơn hiện tại.')
-        if(conflict?.code==='plan_change')throw Error('Liên hệ quản trị viên để đổi gói khi còn hạn.')
+        if(conflict?.code==='plan_change')throw Error('Doanh nghiệp chưa thể tự chuyển sang gói này. Vui lòng liên hệ quản trị viên.')
         throw Error('Giá hoặc trạng thái vừa thay đổi. Tải lại để kiểm tra trước khi tiếp tục.')
       }
     }

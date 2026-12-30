@@ -5,11 +5,12 @@ export function fixture(){
   const today='2026-12-22'
   const long=params.has('long')
   const name=long?'Doanh nghiệp '+ 'D'.repeat(152):'Công ty TNHH Minh Phát'
-  const user={userId:'demo',role:role==='Admin'?'Admin':'Owner',workRole:role,email:'demo@example.invalid',company:name,plan:'Pro',accessUntil:'2027-06-30',daysLeft:190}
+  const user={userId:'demo',role:role==='Admin'?'Admin':'Owner',workRole:role,email:'demo@example.invalid',company:name,plan:params.has('upgrade')?'Basic':'Pro',accessUntil:'2027-06-30',daysLeft:190}
   if(params.has('expired'))Object.assign(user,{renewalOnly:true,accessUntil:'2026-12-01',daysLeft:-21})
   const plans=[{name:'Trial',users:2,vendors:3},{name:'Basic',users:5,vendors:10},{name:'Pro',users:null,vendors:null}]
   const prices=plans.slice(1).flatMap(({name:plan})=>[1,3,6,12].map(months=>({plan,months,revision:0,
-    amount:plan==='Basic'?null:months*100000,until:plan==='Pro'||params.has('expired')?'2027-07-31':null})))
+    amount:plan==='Pro'?months*100000:params.has('upgrade')?months*65000:null,
+    until:plan==='Pro'||params.has('expired')?'2027-07-31':null})))
   let order
   const vendors=['An Phú','Tân Thành','Hoàng Minh','Đông Nam','Đại Phát','Quang Huy','Nam Sơn','Hòa Bình']
     .map((v,i)=>({vendorId:String(i),code:'NT-0'+(i+1),name:'Dịch vụ '+v+(long?'X'.repeat(120):''),isArchived:false}))
@@ -108,9 +109,10 @@ export function fixture(){
       if(window.review&&order?.status==='Pending')order.status='Review'
       if(window.paid&&order?.status==='Pending'){
         Object.assign(order,{status:'Paid',paidAt:new Date().toISOString(),accessUntil:'2027-07-31'})
-        Object.assign(user,{renewalOnly:false,accessUntil:order.accessUntil,daysLeft:221})
+        Object.assign(user,{renewalOnly:false,plan:order.plan,accessUntil:order.accessUntil,daysLeft:221})
       }
-      return Response.json({tenantRevision:0,plan:user.plan,prices,accessUntil:user.accessUntil,now:new Date().toISOString(),today,
+      const offers=user.plan==='Basic'?prices.map(p=>({...p,until:'2027-07-31'})):prices
+      return Response.json({tenantRevision:0,plan:user.plan,prices:offers,accessUntil:user.accessUntil,now:new Date().toISOString(),today,
         configured:!params.has('disabled'),reconcile:params.has('manual')||params.has('auto'),orders:order?[order]:[],checkout:order?.status==='Pending'?
           {code:order.code,bank:'DemoBank',bin:'000000',accountNumber:'0000000000',holder:'DEMO TEST',
             nextCheckAt:params.has('resume')?new Date(Date.parse(order.createdAt)+1200).toISOString():null}:null})
