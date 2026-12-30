@@ -52,6 +52,7 @@ try {
     if ($i -eq 50) { throw 'No test API' }
     node --use-system-ca --test --test-isolation=none tests/backend.test.ts
     if ($LASTEXITCODE) { throw 'API tests failed' }
+    & (Join-Path $PSScriptRoot 'admin-recovery.ps1')
 } finally {
     if ($server -and !$server.HasExited) { $server.Kill(); $server.WaitForExit() }
     if ($name -notmatch '^vendorcheck_test_[a-f0-9]{32}$') { throw 'Unexpected database' }

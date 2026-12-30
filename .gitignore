@@ -19,6 +19,7 @@
 *.env.*
 !/.env.example
 *.dpapi
+*.dpapi.*
 *.protected
 *.pgpass
 .pgpass

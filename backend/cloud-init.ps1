@@ -1,6 +1,9 @@
 # Local Windows helper to manage the Vercel/Neon cloud database safely.
 param([switch]$Migrate, [switch]$InitAdmin, [switch]$ShowAdmin, [switch]$ResetAdmin, [switch]$VerifyRestore, [switch]$SaveBackup)
 $ErrorActionPreference = 'Stop'
+if ($ResetAdmin -and ($Migrate -or $InitAdmin -or $ShowAdmin -or $VerifyRestore -or $SaveBackup -or $env:VC_TEST_DATABASE)) {
+    throw 'Use -ResetAdmin alone in the VendorCheck cloud environment.'
+}
 if ($SaveBackup -and (!$VerifyRestore -or $Migrate -or $InitAdmin -or $ShowAdmin -or $ResetAdmin)) {
     throw 'Use -SaveBackup only with -VerifyRestore.'
 }
@@ -13,6 +16,9 @@ $env:DOTNET_ROOT = Split-Path -Parent (Get-Command dotnet.exe).Source
 $root = Split-Path -Parent $PSScriptRoot
 $envLocal = Join-Path $root '.env.local'
 $adminFile = Join-Path (Join-Path $env:LOCALAPPDATA 'VendorCheck') 'cloud-first-admin.dpapi'
+if (($InitAdmin -or $ShowAdmin -or $ResetAdmin) -and (Test-Path -LiteralPath "$adminFile.pending")) {
+    throw 'Unfinished cloud admin reset. Check docs/backup.md before continuing.'
+}
 
 function Get-EnvValue([string]$key) {
     if (!(Test-Path -LiteralPath $envLocal)) { throw 'Missing .env.local. Run vercel env pull .env.local --yes first.' }
@@ -145,23 +151,12 @@ if ($ResetAdmin) {
     if (!$unpooled) { throw 'Missing DATABASE_URL_UNPOOLED in .env.local.' }
     dotnet build (Join-Path $root 'backend\VendorCheck.Api.csproj') -c Release --no-restore --nologo | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
-    $bytes = New-Object byte[] 24
-    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-    $password = [Convert]::ToBase64String($bytes)
-    $protected = ConvertFrom-SecureString (ConvertTo-SecureString $password -AsPlainText -Force)
-    [IO.Directory]::CreateDirectory((Split-Path -Parent $adminFile)) | Out-Null
-    $temp = "$adminFile.$([guid]::NewGuid().ToString('N'))"
-    [IO.File]::WriteAllText($temp, $protected, [Text.Encoding]::ASCII)
-    $env:VC_MIGRATE_DATABASE_URL = $unpooled
+    . (Join-Path $PSScriptRoot 'admin-recovery.ps1')
+    $previousUrl = $env:VC_MIGRATE_DATABASE_URL
     try {
-        $password | dotnet (Join-Path $PSScriptRoot 'bin\Release\net10.0\VendorCheck.Api.dll') --reset-admin
-        if ($LASTEXITCODE -ne 0) { throw 'Cloud admin reset failed.' }
-        [IO.File]::Move($temp, $adminFile, $true)
-    } finally {
-        $env:VC_MIGRATE_DATABASE_URL = $null
-        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
-    }
+        $env:VC_MIGRATE_DATABASE_URL = $unpooled
+        Reset-VendorCheckAdminPassword $adminFile
+    } finally { $env:VC_MIGRATE_DATABASE_URL = $previousUrl }
     Write-Host 'Cloud admin temporary password rotated and old sessions revoked. Run backend/cloud-init.ps1 -ShowAdmin on this Windows account to view it once.'
     return
 }

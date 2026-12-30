@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $files = Get-VendorCheckCredentialFiles
 $path = $files.VC_FIRST_ADMIN_FILE
 if ($Init -and $Reset) { throw 'Specify either -Init or -Reset, not both.' }
+if (Test-Path -LiteralPath "$path.pending") { throw 'Unfinished admin reset. Check docs/backup.md before continuing.' }
 if ($Init) {
     if ($env:VC_TEST_DATABASE -or (Test-Path -LiteralPath $path)) { throw 'Refusing to replace the admin credential.' }
     $bytes = New-Object byte[] 24
@@ -22,24 +23,15 @@ if ($Init) {
     return
 }
 if ($Reset) {
-    if ($env:VC_TEST_DATABASE) { throw 'Refusing to reset admin on a test database.' }
+    if ($env:VC_TEST_DATABASE -or $env:VC_MIGRATE_DATABASE_URL -or $env:DATABASE_URL_UNPOOLED -or $env:DATABASE_URL -or $env:VC_APP_DATABASE_URL) {
+        throw 'Local admin reset requires the local VendorCheck environment.'
+    }
     if ([Console]::IsInputRedirected) { throw 'Interactive confirmation is required to reset the admin password.' }
     $confirm = Read-Host 'Type RESET-ADMIN to revoke active admin sessions and issue a new temporary password'
     if ($confirm -ne 'RESET-ADMIN') { Write-Host 'Cancelled.'; return }
-    $bytes = New-Object byte[] 24
-    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-    $password = [Convert]::ToBase64String($bytes)
-    $protected = ConvertFrom-SecureString (ConvertTo-SecureString $password -AsPlainText -Force)
-    $temp = "$path.$([guid]::NewGuid().ToString('N'))"
-    [IO.File]::WriteAllText($temp, $protected, [Text.Encoding]::ASCII)
-    try {
-        $password | dotnet (Join-Path $PSScriptRoot 'bin\Release\net10.0\VendorCheck.Api.dll') --reset-admin
-        if ($LASTEXITCODE -ne 0) { throw 'Admin reset failed.' }
-        [IO.File]::Move($temp, $path, $true)
-    } finally {
-        if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
-    }
+    $env:Path = "$env:USERPROFILE\tools\dotnet;$env:Path"
+    . (Join-Path $PSScriptRoot 'admin-recovery.ps1')
+    Reset-VendorCheckAdminPassword $path
     Write-Host 'Admin temporary password rotated and old sessions revoked. Run admin.bat on this Windows account to view it once before signing in.'
     return
 }

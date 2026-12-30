@@ -17,6 +17,7 @@ VIetinsoftv4.0-main
 *.ps1
 *.zip
 *.dpapi
+*.dpapi.*
 *.pgpass
 *.protected
 *.log

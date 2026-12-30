@@ -39,7 +39,7 @@ Cài biến OTP trên Vercel Dashboard (**Project → Settings → Environment V
 - Cấu hình Gmail như trên. Tạo `CRON_SECRET` bằng bộ sinh số ngẫu nhiên an toàn, ví dụ 32 byte mã hóa hex, lưu dưới dạng biến nhạy cảm chỉ ở Production. Không dùng lại khóa OTP hoặc `AUTH_SECRET`. Không đặt khóa vào URL, frontend hoặc Git. Triển khai lại sau khi cấu hình.
 - `vercel.json` đặt [Vercel Cron](https://vercel.com/docs/cron-jobs/manage-cron-jobs) gọi `GET /api/cron/payable-reminders` với lịch `0 1 * * *` (01 giờ UTC, 08 giờ Việt Nam). [Gói Hobby](https://vercel.com/docs/cron-jobs/usage-and-pricing) có thể chạy bất kỳ lúc nào trong giờ này. Kiểm tra mục Cron Jobs của dự án sau khi triển khai.
 - Máy chủ cần header `Authorization: Bearer <CRON_SECRET>` do Vercel gửi. Thiếu khóa hoặc chỉ có cookie đăng nhập sẽ trả 401. Không dùng yêu cầu có khóa để kiểm thử Production vì có thể gửi email thật. Mã 503 báo chưa có kênh Gmail, mã 502 báo có lần gửi thất bại. Phản hồi khi chạy chỉ có số lượt gửi thành công và thất bại.
-- Kiểm tra `/api/health/database` để xác nhận ứng dụng đọc được các cột mới. Sau migration, dự kiến 18 bảng gồm lịch sử EF, 17 bảng FORCE RLS, 31 chính sách, 7 trigger và 14 migration. Xem [hướng dẫn sử dụng](van-hanh.md#nhắc-hạn-qua-email) để kiểm tra trạng thái gửi theo tài khoản.
+- Kiểm tra `/api/health/database` để xác nhận ứng dụng đọc được các cột mới. Sau `20261225093958_GoogleTrialSource`, bản phục hồi cần có 18 bảng gồm lịch sử EF, 17 bảng FORCE RLS, 31 chính sách, 7 trigger và 15 migration. Xem [hướng dẫn sử dụng](van-hanh.md#nhắc-hạn-qua-email) để kiểm tra trạng thái gửi theo tài khoản.
 
 ## Tài khoản quản trị đầu tiên trên Cloud
 
@@ -92,7 +92,7 @@ Mặc định tắt. Dùng tài khoản nhận tiền VND thông thường đã 
   powershell.exe -NoProfile -File backend/cloud-init.ps1 -ResetAdmin
   powershell.exe -NoProfile -File backend/cloud-init.ps1 -ShowAdmin
   ```
-  Thao tác lập tức thu hồi mọi phiên Admin đang mở, đặt mật khẩu tạm mới (lưu mã hóa Windows DPAPI), ghi sự kiện `"Khôi phục mật khẩu quản trị"` trong `AdminEvents` và bắt buộc đổi mật khẩu kèm xác minh OTP ở lần đăng nhập kế tiếp.
+  Thao tác lập tức thu hồi mọi phiên Admin đang mở, đặt mật khẩu tạm mới (lưu mã hóa Windows DPAPI), ghi sự kiện `"Khôi phục mật khẩu quản trị"` trong `AdminEvents` và bắt buộc đổi mật khẩu kèm xác minh OTP ở lần đăng nhập kế tiếp. Nếu lệnh dừng và để lại tệp `.pending`, hãy [kiểm tra tệp khôi phục](backup.md#khi-còn-tệp-pending) trước khi chạy lại.
 - **Dự phòng kênh nhận mã OTP**: Production nên cấu hình thêm kênh SMS Twilio (`VC_TWILIO_*`, `VC_ADMIN_PHONE`) song song Gmail để nếu hộp thư chính gặp sự cố vẫn đăng nhập khôi phục được.
 
 ## Lưu ý vận hành

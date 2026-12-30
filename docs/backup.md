@@ -43,4 +43,19 @@ Lệnh in tên một database riêng dạng `vc_recovery_…` sau khi kiểm tra
 
 - `pg_dump` chạy với tài khoản quản trị của cụm local để bao gồm mọi doanh nghiệp. Công cụ kiểm tra đúng thư mục dữ liệu và giới hạn kết nối vào máy local. Khi sao lưu, dữ liệu đi qua bộ nhớ rồi được mã hóa bằng Windows DPAPI theo tài khoản hiện tại trước khi ghi ra đĩa. Script chỉ công bố bản sao đã giải mã và kiểm tra được bằng `pg_restore`. Giới hạn bản nén là 256 MiB. Vượt mức này, script báo lỗi và giữ các bản cũ.
 - Cần đúng tài khoản và hồ sơ Windows có khóa DPAPI để giải mã. Hỏng ổ đĩa hoặc mất hồ sơ có thể làm mất cả dữ liệu và bản sao. Trước khi dùng cho khách thật, cần thêm bản sao mã hóa ngoài máy, kế hoạch giữ và phục hồi khóa, sao lưu cấu hình riêng, giám sát lỗi và diễn tập khôi phục định kỳ.
-- Khi cần khôi phục tài khoản Admin local (quên mật khẩu sau lần đổi đầu tiên), chạy `powershell.exe -NoProfile -File backend\admin.ps1 -Reset` (yêu cầu gõ `RESET-ADMIN`), sau đó chạy `admin.bat` để xem mật khẩu tạm một lần rồi đăng nhập đổi mật khẩu kèm OTP. Với môi trường cloud Neon/Vercel, xem hướng dẫn `-VerifyRestore` và `-ResetAdmin` tại `docs/vercel.md`.
+
+## Khôi phục tài khoản quản trị
+
+Chỉ người vận hành được ủy quyền thực hiện trên đúng máy Windows. Dừng các lần đặt lại khác và xác nhận vẫn nhận được OTP trước khi tiếp tục. Khi đặt lại thành công, hệ thống thu hồi các phiên quản trị cũ.
+
+- Với bản local, khởi động PostgreSQL, dùng bản build Release hiện tại và chạy `powershell.exe -NoProfile -File backend\admin.ps1 -Reset`. Gõ `RESET-ADMIN` khi được hỏi. Mở `admin.bat` để xem mật khẩu tạm trong phiên riêng tư.
+- Với Neon, làm theo [hướng dẫn khôi phục trên Vercel](vercel.md#khôi-phục-neon-xoay-khóa-auth_secret-và-khôi-phục-admin). Dùng `-ShowAdmin` trên chính tài khoản Windows vừa đặt lại.
+- Đăng nhập, đổi mật khẩu và hoàn tất OTP. Kiểm tra sự kiện khôi phục trong nhật ký. Không đưa tệp, mật khẩu hoặc ảnh màn hình vào Git hay chat.
+
+### Khi còn tệp .pending
+
+Hai lệnh lưu mật khẩu tạm bằng Windows DPAPI trong `%LOCALAPPDATA%\VendorCheck` trước khi gọi lệnh đổi mật khẩu trong database. Tên đích local do `VC_FIRST_ADMIN_FILE` chọn, mặc định là `first-admin.dpapi`. Tệp của Neon là `cloud-first-admin.dpapi`. Khi còn đuôi `.pending`, lệnh xem và đặt lại sẽ dừng để tránh dùng nhầm mật khẩu.
+
+1. Nếu cửa sổ đặt lại còn chạy, chờ lệnh kết thúc. Đừng chạy lần thứ hai.
+2. Nếu thấy `Admin password changed` kèm lỗi lưu tệp, DB đã đổi mật khẩu. Đóng chương trình đang giữ tệp đích. Trong đúng thư mục, giữ riêng tệp đích cũ bằng cách đổi tên nếu có, rồi bỏ phần đuôi `.pending` của tệp mới. Dùng lệnh xem mật khẩu đúng môi trường và đăng nhập như trên.
+3. Nếu thấy `Admin reset NOT confirmed`, mất kết nối hoặc lệnh bị ngắt, giữ cả hai tệp. Đối chiếu sự kiện `Khôi phục mật khẩu quản trị` đúng thời điểm và đúng database với người vận hành. Chỉ làm bước 2 khi xác nhận giao dịch đã hoàn tất. Nếu đã xác minh DB chưa đổi, chuyển tệp `.pending` sang tên riêng trong thư mục bảo mật trước khi thử lại.

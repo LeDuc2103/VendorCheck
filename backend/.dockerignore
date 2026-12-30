@@ -4,5 +4,6 @@ obj/
 *.bat
 *.pgpass
 *.dpapi
+*.dpapi.*
 *.protected
 *.log
