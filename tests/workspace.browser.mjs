@@ -216,6 +216,10 @@ async function scenario(sheet){
     form.elements.email.value='demo@example.invalid'
     form.elements.password.value='temporary-example'
     click('form','Đăng nhập')
+    await wait(()=>q('.auth-error')?.textContent.includes('giới hạn đăng nhập'),'login cooldown')
+    if(!q('form .primary').disabled||!q('.auth-error').textContent.includes('1 giây'))throw Error('Retry-After')
+    await wait(()=>!q('form .primary').disabled&&!q('.auth-error'),'login retry',300)
+    click('form','Đăng nhập')
     await wait(()=>form.elements.newPassword,'first sign-in')
     layouts('Đặt mật khẩu')
     form.elements.newPassword.value=form.elements.confirm.value='new-password-example'

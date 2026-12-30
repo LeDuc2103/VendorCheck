@@ -25,6 +25,7 @@ export function fixture(){
     remainingAmount:String(BigInt(r.payableTotal)-BigInt(r.payablePaid)),status:r.state==='Paid'?'Paid':r.payablePaid==='0'?'Unpaid':'Partial',
     paymentCount:0,approvedAt:today,paidAt:r.state==='Paid'?today:null,lastPaidDate:null}))
   window.writes=[]
+  let limitFirstLogin=true
   window.checks=0
   window.checkTimes=[]
   window.watches=0
@@ -46,6 +47,10 @@ export function fixture(){
       return Response.json({status:lead.status})
     }
     if(role==='guest'&&url==='auth/login'){
+      if(limitFirstLogin){
+        limitFirstLogin=false
+        return new Response('',{status:429,headers:{'Retry-After':'1','X-VendorCheck-Limit':'login'}})
+      }
       const body=JSON.parse(options.body)
       if(!body.newPassword)return new Response('',{status:428})
       const email={channel:'email',destination:'d***@example.invalid'}

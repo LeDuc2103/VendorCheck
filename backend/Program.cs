@@ -60,6 +60,8 @@ if (cloud)
     builder.Services.Configure<ForwardedHeadersOptions>(options =>
     {
         options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+        // Vercel is the single ingress and replaces X-Forwarded-For at the edge.
+        options.ForwardLimit = 1;
         options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
     });
@@ -95,6 +97,8 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("Console", p => p.RequireAuthenticatedUser().RequireRole("Admin").RequireClaim("amr", "mfa"));
     options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAssertion(_ => false).Build();
 });
+var loginLimits = new LoginLimits();
+builder.Services.AddSingleton(loginLimits);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -111,11 +115,7 @@ builder.Services.AddRateLimiter(options =>
         limiter.PermitLimit = 20;
         limiter.Window = TimeSpan.FromMinutes(1);
     });
-    options.AddFixedWindowLimiter("auth", limiter =>
-    {
-        limiter.PermitLimit = cloud || LocalDatabase.Name == "vendorcheck" ? 20 : 200;
-        limiter.Window = TimeSpan.FromMinutes(1);
-    });
+    options.AddPolicy("auth", loginLimits);
 });
 builder.Services.AddControllers().AddJsonOptions(options =>
 {

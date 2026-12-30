@@ -13,16 +13,19 @@ namespace VendorCheck.Api.Controllers;
 [Route("api/v1/auth")]
 [RequestSizeLimit(4096)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class AuthController(AuthService auth) : ControllerBase
+public sealed class AuthController(AuthService auth, LoginLimits limits) : ControllerBase
 {
     [HttpPost("login"), AllowAnonymous, EnableRateLimiting("auth")]
     public async Task<IActionResult> Login(LoginRequest input, CancellationToken token)
     {
         if (AuthService.InvalidEmail(input.Email)) return BadRequest();
+        var window = limits.Begin(input.NormalizedEmail, Response);
+        if (window == null) return StatusCode(StatusCodes.Status429TooManyRequests);
         var result = await auth.Login(input, token);
         if (result.RetryAfter > 0) Response.Headers.RetryAfter = result.RetryAfter.ToString();
         if (result.Challenge != null) return Accepted(result.Challenge);
         if (result.Account is null) return StatusCode(result.Status);
+        limits.Verified(input.NormalizedEmail, window);
         return await SignIn(result.Account);
     }
 

@@ -7,6 +7,7 @@ public sealed class LoginRequest
 {
     [Required, EmailAddress, MaxLength(254)]
     public required string Email { get; init; }
+    internal string NormalizedEmail => Email.Trim().ToLowerInvariant();
 
     [Required, MaxLength(128)]
     public required string Password { get; init; }

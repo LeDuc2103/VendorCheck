@@ -81,7 +81,7 @@ public sealed class AuthService(VendorCheckDbContext db, OtpService otp)
 
     public async Task<LoginResult> Login(LoginRequest input, CancellationToken token)
     {
-        var email = input.Email.Trim().ToLowerInvariant();
+        var email = input.NormalizedEmail;
         await using var tx = await db.Database.BeginTransactionAsync();
         await db.SetEmail(email);
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == email);

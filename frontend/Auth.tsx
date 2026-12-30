@@ -111,19 +111,23 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
   const [options,setOptions]=useState<Options>()
   const [sent,setSent]=useState<OtpSent>()
   const [seconds,setSeconds]=useState(0)
+  const [loginWait,setLoginWait]=useState(0)
   const [change,setChange]=useState(false)
   const [visible,setVisible]=useState(false)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState(notice)
   useEffect(()=>{
-    if(!seconds)return
-    const timer=window.setTimeout(()=>setSeconds(n=>Math.max(0,n-1)),1000)
+    if(!seconds&&!loginWait)return
+    const timer=window.setTimeout(()=>{
+      setSeconds(n=>Math.max(0,n-1))
+      setLoginWait(n=>Math.max(0,n-1))
+    },1000)
     return ()=>window.clearTimeout(timer)
-  },[seconds])
+  },[seconds,loginWait])
 
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
-    if(busy) return
+    if(busy||loginWait) return
     const button=(event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null
     const channel=button?.name==='channel'?button.value:undefined
     if(options && !sent && !channel)return
@@ -149,6 +153,10 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
       if(response.status===428){setChange(true);setVisible(false);setOptions(undefined);setSent(undefined);return}
       if(response.ok){onSignedIn(await response.json());return}
       const wait=Number(response.headers.get('Retry-After'))
+      if(response.status===429&&response.headers.get('X-VendorCheck-Limit')==='login'){
+        setLoginWait(wait>0?wait:60)
+        return
+      }
       if(wait>0)setSeconds(wait)
       if(response.status===502)setSent(undefined)
       setError(({
@@ -180,7 +188,7 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
         <h1>{change?'Đặt mật khẩu mới':'Đăng nhập'}</h1>
         <p>{change?'Thay mật khẩu tạm để tiếp tục sử dụng VendorCheck.':'Dùng tài khoản doanh nghiệp để vào VendorCheck.'}</p>
         <label>Email
-          <span><Mail/><input type="email" name="email" readOnly={change||!!options} required autoComplete="username" maxLength={254} placeholder="ban@congty.vn"/></span>
+          <span><Mail/><input type="email" name="email" onChange={()=>setLoginWait(0)} readOnly={change||!!options} required autoComplete="username" maxLength={254} placeholder="ban@congty.vn"/></span>
         </label>
         <label>{change?'Mật khẩu tạm':'Mật khẩu'}
           <span><LockKeyhole/><input type={visible?'text':'password'} readOnly={!!options} name="password" required
@@ -203,7 +211,7 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
           <h1>{options.methods.length?'Chọn cách nhận mã':'Chưa có kênh nhận mã'}</h1>
           {options.methods.length?<><p>Chọn nơi nhận mã OTP gồm 6 chữ số. Mã có hiệu lực trong 5 phút.</p>
             <div className="otp-methods">
-              {options.methods.map(m=><button key={m.channel} name="channel" value={m.channel} disabled={busy||seconds>0}>
+              {options.methods.map(m=><button key={m.channel} name="channel" value={m.channel} disabled={busy||loginWait>0||seconds>0}>
                 {m.channel==='email'?<Mail/>:<Smartphone/>}
                 <span><strong>{m.channel==='email'?'Gửi mã qua email':'Gửi mã qua SMS'}</strong>{m.destination}</span>
                 <ArrowRight/>
@@ -223,10 +231,11 @@ function AuthForm({onSignedIn,notice}:{onSignedIn:(account:Account)=>void,notice
           </label>
           <p className="otp-help">Chỉ dùng mã mới nhất. Không chia sẻ mã này với bất kỳ ai.</p>
         </>}
+        {loginWait>0&&<div className="auth-error" role="status">Đã đạt giới hạn đăng nhập. Thử lại sau {loginWait} giây.</div>}
         {error&&<div className="auth-error" role="alert">{error}</div>}
-        {(!options||sent)&&<button className="primary" type="submit" disabled={busy}>{busy?'Đang xử lý…':sent?'Xác nhận':change?'Tiếp tục':'Đăng nhập'}<ArrowRight/></button>}
+        {(!options||sent)&&<button className="primary" type="submit" disabled={busy||loginWait>0}>{busy?'Đang xử lý…':sent?'Xác nhận':change?'Tiếp tục':'Đăng nhập'}<ArrowRight/></button>}
         {sent&&<div className="auth-switch">
-          <button name="channel" value={sent.channel} formNoValidate disabled={busy||seconds>0}>Gửi lại mã{seconds>0?' ('+seconds+'s)':''}</button>
+          <button name="channel" value={sent.channel} formNoValidate disabled={busy||loginWait>0||seconds>0}>Gửi lại mã{seconds>0?' ('+seconds+'s)':''}</button>
           {options && options.methods.length>1&&<button type="button" disabled={busy} onClick={()=>{setError('');setSent(undefined)}}>Đổi kênh nhận</button>}
         </div>}
         {(change||options)&&<div className="auth-switch">

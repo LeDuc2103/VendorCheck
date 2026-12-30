@@ -1,4 +1,5 @@
-param([switch]$Load)
+param([switch]$Load, [switch]$LoginOnly)
+if ($LoginOnly) { $Load = $true }
 $ErrorActionPreference = 'Stop'
 if ($Load) {
     if ($env:VC_TEST_DATABASE -or $env:VC_APP_DATABASE_URL -or $env:VC_MIGRATE_DATABASE_URL -or $env:DATABASE_URL -or $env:DATABASE_URL_UNPOOLED) {
@@ -68,7 +69,8 @@ try {
     }
     if ($i -eq 50) { throw 'No test API' }
     if ($Load) {
-        node --use-system-ca tests/load.ts
+        if ($LoginOnly) { node --use-system-ca tests/load.ts --login-only }
+        else { node --use-system-ca tests/load.ts }
         if ($LASTEXITCODE) { throw 'Load test failed' }
         $server.Refresh()
         Write-Host ('API peak working set {0:N0} MiB, CPU {1:N1} s' -f ($server.PeakWorkingSet64 / 1MB), $server.TotalProcessorTime.TotalSeconds)

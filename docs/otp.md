@@ -21,7 +21,8 @@ Kênh Gmail này cũng phục vụ [nhắc hạn công nợ](van-hanh.md#nhắc-
 
 - **Chưa có kênh nhận mã** — Kiểm tra tài khoản Windows đang chạy máy chủ, mở lại `otp.bat` để xem kênh đã bật và kiểm tra thông tin người nhận. Sau khi lưu hãy quay lại màn hình đăng nhập. Nếu cấu hình bị mất hoặc sai, hệ thống giữ nguyên trạng thái chưa xác thực.
 - **Chưa gửi được mã** — Kiểm tra Internet, dịch vụ, quyền gửi, kết nối SMTP hoặc hạn mức SMS. Sau khi thay mật khẩu Google có thể cần tạo lại mật khẩu ứng dụng. Dịch vụ chấp nhận yêu cầu gửi chưa đảm bảo tin đã tới thiết bị.
-- **Mã sai hoặc hết hạn** — Chỉ nhập mã mới nhất trong 5 phút. Sau 5 lần sai cần yêu cầu mã mới. Gửi lại sau 60 giây, tối đa 8 yêu cầu gửi mỗi giờ cho mỗi tài khoản, tính chung đăng nhập và duyệt xóa. Bản local giới hạn 20 yêu cầu đăng nhập mỗi phút cho cả máy.
+- **Mã sai hoặc hết hạn** — Chỉ nhập mã mới nhất trong 5 phút. Sau 5 lần sai cần yêu cầu mã mới. Gửi lại sau 60 giây, tối đa 8 yêu cầu gửi mỗi giờ cho mỗi tài khoản, tính chung đăng nhập và duyệt xóa. Bộ đếm giới hạn đăng nhập hoạt động độc lập với thời gian gửi lại mã.
+- **Đã đạt giới hạn đăng nhập** — Chờ số giây hiển thị rồi thử lại. Tối đa 12 yêu cầu mỗi email và 240 yêu cầu mỗi địa chỉ IP trong một phút trên từng tiến trình. Đăng nhập thành công bằng OTP chỉ đặt lại bộ đếm email. Các bước đổi mật khẩu, lấy lựa chọn, gửi mã và xác nhận đều tính lượt.
 - **Mất thiết bị** — Admin xác minh danh tính khách trước khi đổi số. Thao tác đổi số được ghi nhật ký, ngắt phiên và vô hiệu hóa mã cũ. Nếu admin mất kênh nhận, chủ máy có thể chạy lại `otp.bat`. Dùng lựa chọn 4 hoặc 5 để tắt một kênh và giữ ít nhất một kênh.
 
 ## Dữ liệu và phạm vi bảo vệ

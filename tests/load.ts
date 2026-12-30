@@ -86,15 +86,16 @@ async function hit(op:string,path:string,cookie:string,body?:object,expected=200
     if(res.status!==expected&&!(expected===409&&res.status===200))throw Error(op+' HTTP '+res.status)
     const value=bytes.byteLength?JSON.parse(Buffer.from(bytes).toString()):null
     row.ok=true
-    return {status:res.status,value,cookie:(res.headers.get('set-cookie')??'').split(';')[0]}
+    return {status:res.status,value,cookie:(res.headers.get('set-cookie')??'').split(';')[0],
+      retry:Number(res.headers.get('retry-after')),limit:res.headers.get('x-vendorcheck-limit')}
   }catch(e){failed=true;throw e}
   finally{row.ms=performance.now()-start;active--;log.push(row)}
 }
 const get=async(op:string,path:string,cookie:string)=>(await hit(op,path,cookie)).value
 const post=async(op:string,path:string,cookie:string,body:object)=>(await hit(op,path,cookie,body)).value
 
-async function login(mail:Awaited<ReturnType<typeof mockDelivery>>,email:string,password:string){
-  const loginPath='auth/login',data={email,password,newPassword:randomUUID()}
+async function login(mail:Awaited<ReturnType<typeof mockDelivery>>,email:string,password:string,newPassword=randomUUID()){
+  const loginPath='auth/login',data={email,password,newPassword}
   await hit('temporary',loginPath,'',{email,password},428)
   await hit('methods',loginPath,'',data,202)
   const sent=await hit('send',loginPath,'',{...data,channel:'email'},202)
@@ -238,12 +239,32 @@ async function workflow(tenants:Tenant[],batch:Batch){
   })
 }
 
+// A fresh test API has seen four admin requests plus four steps for each of the 40 accounts.
+async function loginLimits(users:User[]){
+  const path='auth/login'
+  const {email,password}=users[0]
+  const credentials={email,password}
+  const other={email:users[1].email,password:users[1].password}
+  function limited(res:Awaited<ReturnType<typeof hit>>){
+    assert.equal(res.cookie,'')
+    assert.equal(res.limit,'login')
+    assert.ok(res.retry>=1&&res.retry<=60)
+  }
+  // All 12 must be available again after the first OTP. Looking up methods does not reset them.
+  await together(Array.from({length:12},()=>hit('methods',path,'',credentials,202)))
+  limited(await hit('email-limit',path,'',{email:email.toUpperCase(),password},429))
+  await hit('other-account',path,'',other,202)
+  // Invalid models use the IP budget but never reach password verification or send OTP.
+  const remaining=240-4*(users.length+1)-14
+  for(let i=0;i<remaining;i++)await hit('invalid-model',path,'',{},400)
+  limited(await hit('ip-limit',path,'',other,429))
+}
+
 async function main(){
   assert.ok(/^vendorcheck_test_[a-f0-9]{32}$/.test(process.env.VC_TEST_DATABASE??''),'Use npm run test:load')
   if(free()<1536)throw new RangeError('Need at least 1.5 GiB of available memory')
-  console.log('Local API and mock OTP only. Test login limits differ from production. See docs/kiem-thu-tai.md.')
-  const small=await prepare(1000),large=await prepare(10000)
-  assert.ok(large.encoded.compressed)
+  console.log('Local API and mock OTP only. See docs/kiem-thu-tai.md.')
+  const loginOnly=process.argv.includes('--login-only')
   const tenants:Tenant[]=[],users:User[]=[]
   const mail=await mockDelivery()
   try{
@@ -251,7 +272,9 @@ async function main(){
     await phase('login-40',async()=>{
       const times=await together(users.map(async u=>{
         const start=performance.now()
-        u.tenant.cookie[u.role]=await login(mail,u.email,u.password)
+        const replacement=randomUUID()
+        u.tenant.cookie[u.role]=await login(mail,u.email,u.password,replacement)
+        u.password=replacement
         return Math.round(performance.now()-start)
       }))
       times.sort((a,b)=>a-b)
@@ -259,6 +282,14 @@ async function main(){
       assert.equal(new Set(users.map(u=>u.tenant.cookie[u.role])).size,40)
       console.log('LOGIN',JSON.stringify({flows:40,p50:times[19],p95:times[37],max:times[39]}))
     })
+    if(loginOnly){
+      await phase('login-limits',()=>loginLimits(users))
+      assert.equal(mail.messages.length,41)
+      console.log('PASS 40 logins, email reset after OTP, shared IP, 12 per email, 240 per IP, Retry-After')
+      return
+    }
+    const small=await prepare(1000),large=await prepare(10000)
+    assert.ok(large.encoded.compressed)
     await phase('contracts',async()=>{
       await together(tenants.map(async t=>{
         const res=await post('contract','contracts/'+t.vendor,t.cookie.Owner,
