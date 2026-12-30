@@ -99,8 +99,8 @@ public sealed class ReconciliationsController(ReconciliationService service, Ven
         var rows = History.ConvertRows(input.Factory!, "factory", run)
             .Concat(History.ConvertRows(input.Vendor!, "vendor", run)).ToArray();
         var review = contract == null ? null : ContractPricing.Calculate(contract, rows);
-        db.AddRange(rows);
         await db.SaveChangesAsync();
+        await History.InsertRows(db, run, rows);
         await tx.CommitAsync();
         return Ok(new { run.RunId, run.Version, summary, review });
     }

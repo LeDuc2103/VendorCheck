@@ -865,6 +865,41 @@ test('khôi phục mật khẩu admin qua CLI thu hồi phiên cũ, ép đổi m
   assert.ok(state.events.some((e:any)=>e.action==='Khôi phục mật khẩu quản trị' && e.reason==='CLI khôi phục quản trị'))
 })
 
+test('ghi cả hai nguồn trong một giao dịch, giữ số dòng, tiền trống, số lẻ và các đơn giá',async()=>{
+  const {tenantId}=await post('companies',{name:'Batch',accessUntil:'2099-12-31'})
+  const path='companies/'+tenantId
+  const {vendorId}=await post(path+'/vendors',{code:'BATCH',name:'Test'})
+  const owner=await post(path+'/users',{phone,email:crypto.randomUUID()+'@example.invalid'})
+  const session=await login(owner.email,owner.password,crypto.randomUUID())
+  const save='reconciliations?vendorId='+vendorId+'&month=2026-08-01&expectedLatestRunId=00000000-0000-0000-0000-000000000000'
+  const code="NV O'Nguyễn 01"
+  const factory=[
+    {id:'  '+code+' ',row:10001,hours:7.75,ot:1.25,holiday:2,night:3.5,amount:null},
+    {id:code,row:6,hours:0,ot:0,amount:null}
+  ]
+  const vendor=[
+    {id:code,row:6,hours:4.5,ot:0.25,holiday:1.25,night:0.5,amount:999999999999,
+      regularRate:30500,otRate:45750,holidayRate:999999999999,nightRate:0},
+    {id:'NV02',row:8,hours:8,ot:1,amount:0,otRate:12345}
+  ]
+  // The disposable API fixture rejects this marker at the database, after saving the run and Pending event.
+  await request(save,session,{factory,vendor:[vendor[0],{...vendor[1],id:'__VC_TEST_REJECT_ROW__'}]},500)
+  assert.equal((await (await request('reconciliations',session)).json()).runs.length,0)
+  const saved=await (await request(save,session,{factory,vendor})).json()
+  assert.equal(saved.version,1)
+  const detail=await (await request('reconciliations/'+saved.runId+'?includeContract=true',session)).json()
+  assert.deepEqual(detail.events.map((e:any)=>e.state),['Pending'])
+  assert.equal(detail.rows.length,4)
+  assert.ok(detail.rows.every((r:any)=>r.tenantId===tenantId&&r.runId===saved.runId))
+  assert.deepEqual(detail.rows.map((r:any)=>[r.source,r.rowNumber,r.workerCode,r.hours,r.ot,r.holiday,r.night,
+    r.amount,r.regularRate,r.otRate,r.holidayRate,r.nightRate]),[
+    ['factory',6,code,0,0,0,0,null,null,null,null,null],
+    ['factory',10001,code,7.75,1.25,2,3.5,null,null,null,null,null],
+    ['vendor',6,code,4.5,0.25,1.25,0.5,999999999999,30500,45750,999999999999,0],
+    ['vendor',8,'NV02',8,1,0,0,0,null,12345,null,null]
+  ])
+})
+
 test('lưu 10.000 cặp mã dài nén gzip thành công và chặn nén lỗi hoặc vượt 10 MB bằng 400/413',async()=>{
   const gzVendor=(await post(companyPath()+'/vendors',{code:'VGZ',name:'Gzip Vendor'})).vendorId
   const pad='K'.repeat(118)
@@ -887,6 +922,16 @@ test('lưu 10.000 cặp mã dài nén gzip thành công và chặn nén lỗi ho
   assert.equal(ok.status,200,'Gzipped 10,000-row save should succeed')
   const saved=await ok.json()
   assert.equal(saved.summary.paired,10000)
+  const stored=await (await request('reconciliations/'+saved.runId,cookie)).json()
+  assert.equal(stored.length,20000)
+  for(const [index,r] of stored.entries()){
+    const i=index%10000
+    assert.equal(r.source,index<10000?'factory':'vendor')
+    assert.equal(r.rowNumber,i+2)
+    assert.equal(r.workerCode,factory[i].id)
+    assert.equal(r.amount,factory[i].amount)
+    assert.equal(r.holidayRate,index<10000?null:90000)
+  }
 
   // Corrupt gzip body returns 400, never 500
   const badGz=await fetch(api+'/v1/reconciliations/preview',{

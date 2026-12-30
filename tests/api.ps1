@@ -49,6 +49,10 @@ try {
     # Keep the exact-database guard in the isolated copy of the migration script.
     $sql = dotnet ef migrations script --project backend --configuration Release --no-build
     if ($LASTEXITCODE -or $name -notmatch '^vendorcheck_test_[a-f0-9]{32}$') { throw 'Invalid fixture migration' }
+    if (!$Load) {
+        # Force a row-level failure after the header insert, only in the disposable API test database.
+        $sql += 'ALTER TABLE public."ReconciliationRows" ADD CONSTRAINT test_row_rejection CHECK ("WorkerCode" <> ''__VC_TEST_REJECT_ROW__'');'
+    }
     $env:PGPASSFILE = $files.VC_OWNER_PASSWORD_FILE
     ($sql -join "`n").Replace("current_database() <> 'vendorcheck'","current_database() <> '$name'") |
         psql -X -w -q -h 127.0.0.1 -p 55432 -U vendorcheck_owner -d $name -v ON_ERROR_STOP=1
@@ -71,7 +75,11 @@ try {
     if ($Load) {
         if ($LoginOnly) { node --use-system-ca tests/load.ts --login-only }
         else { node --use-system-ca tests/load.ts }
-        if ($LASTEXITCODE) { throw 'Load test failed' }
+        if ($LASTEXITCODE) {
+            $nodeExit = $LASTEXITCODE
+            $apiState = if ($server.HasExited) { "exited $($server.ExitCode)" } else { 'running' }
+            throw "Load test failed (Node exit $nodeExit, API $apiState). See the last BEGIN phase."
+        }
         $server.Refresh()
         Write-Host ('API peak working set {0:N0} MiB, CPU {1:N1} s' -f ($server.PeakWorkingSet64 / 1MB), $server.TotalProcessorTime.TotalSeconds)
         return

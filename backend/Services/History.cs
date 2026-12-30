@@ -72,6 +72,32 @@ public static class History
         return older.Length == 0 || newer.Length == 0 ? null : new { before = older, after = newer };
     }
 
+    public static async Task InsertRows(VendorCheckDbContext db, ReconciliationRun run, ReconciliationRow[] rows)
+    {
+        // One parameter per column. INSERT keeps tenant row policies and the caller's transaction.
+        var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO public."ReconciliationRows"
+                ("TenantId", "RunId", "Source", "RowNumber", "WorkerCode", "Hours", "Ot", "Holiday", "Night",
+                 "Amount", "RegularRate", "OtRate", "HolidayRate", "NightRate")
+            SELECT {run.TenantId}, {run.RunId}, r.*
+            FROM unnest(
+                {rows.Select(r => r.Source).ToArray()},
+                {rows.Select(r => r.RowNumber).ToArray()},
+                {rows.Select(r => r.WorkerCode).ToArray()},
+                {rows.Select(r => r.Hours).ToArray()},
+                {rows.Select(r => r.Ot).ToArray()},
+                {rows.Select(r => r.Holiday).ToArray()},
+                {rows.Select(r => r.Night).ToArray()},
+                {rows.Select(r => r.Amount).ToArray()},
+                {rows.Select(r => r.RegularRate).ToArray()},
+                {rows.Select(r => r.OtRate).ToArray()},
+                {rows.Select(r => r.HolidayRate).ToArray()},
+                {rows.Select(r => r.NightRate).ToArray()}
+            ) AS r
+            """);
+        if (inserted != rows.Length) throw new InvalidOperationException("Incomplete reconciliation rows.");
+    }
+
     public static IEnumerable<ReconciliationRow> ConvertRows(WorkRow[] rows, string source, ReconciliationRun run) =>
         rows.Select((r, i) => new ReconciliationRow
         {

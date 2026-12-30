@@ -47,6 +47,7 @@ async function together<T>(tasks:Promise<T>[]){
 async function phase(name:string,work:()=>Promise<void>){
   assert.equal(active,0)
   log=[];peak=0;minFree=free();failed=false
+  console.log('BEGIN',name)
   const start=performance.now()
   const sampler=setInterval(()=>{minFree=Math.min(minFree,free())},250)
   let complete=false
@@ -346,6 +347,10 @@ async function main(){
     const saves=summary(fullLoad.filter(r=>r.op==='save'))
     assert.equal(saves.n,30)
     console.log('TOTAL',JSON.stringify({requests,phaseMs:elapsed,saves,readsDuringSaves:summary(fullLoad.filter(r=>r.op!=='save'))}))
+    if(saves.p95>=10_000){
+      console.error('The p95 for 30 concurrent-wave saves must be below 10 seconds.')
+      throw Error('Save latency exceeded')
+    }
     console.log('PASS 10 tenants, 40 accounts, 30 expected conflicts, 10 cross-tenant denials, totals and ledgers matched')
   }finally{mail.close()}
 }

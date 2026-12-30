@@ -45,11 +45,14 @@ Mỗi tài khoản chỉ có một yêu cầu đang chờ trả lời. Người 
 
 ## Đọc kết quả
 
+- `BEGIN` ghi tên giai đoạn trước khi đo. Nếu bộ tạo tải dừng đột ngột, xem dòng `BEGIN` cuối cùng, mã thoát của Node và trạng thái API. Lượt thiếu `PASS` hoặc chưa dọn xong phải được ghi nhận riêng, không dùng để tính p95.
 - `FILES` ghi thời gian chuẩn bị tệp trong Node, dung lượng Excel, JSON và phần thân thực gửi. Các số đo thời gian có đơn vị mili giây, dung lượng tính bằng byte trừ khi ghi MiB.
 - `LOGIN` đo trọn bốn bước đăng nhập mỗi tài khoản. `LOAD` đo từng giai đoạn, từ khi gọi HTTP đến khi đọc và phân tích xong phản hồi. `ms` là thời gian toàn giai đoạn, gồm cả thời gian nghỉ. `reqSec` là số yêu cầu hoàn tất mỗi giây. `peak` là số yêu cầu tối đa cùng chờ phản hồi phía máy tạo tải.
 - `detail` tách từng thao tác. Đọc `detail.save` để xem thời gian lưu. Chỉ số toàn đợt trộn cả lượt đọc nhanh. `p95` là giá trị ở hạng làm tròn lên của 95% số mẫu đã sắp xếp. Với 10 mẫu, p95 trùng giá trị chậm nhất.
 - `TOTAL` cộng số yêu cầu và thời gian các giai đoạn, không gồm build, tạo tệp hay dọn dẹp. `saves` gộp 30 lượt lưu ở mức 40 người. `readsDuringSaves` gộp các lượt đọc cùng ba đợt đó. Không lấy trung bình các p95.
 - `minFree` là bộ nhớ trống thấp nhất lấy mẫu trên máy theo MiB. Bài thử ngừng phát yêu cầu mới khi phát hiện dưới 768 MiB, đợi yêu cầu đang chạy kết thúc rồi dọn dẹp. Mỗi yêu cầu có giới hạn 60 giây. Dòng cuối ghi đỉnh bộ nhớ thường trú và số giây CPU cộng các lõi của riêng tiến trình API.
+
+**Mốc hiệu năng của bài đầy đủ** là `TOTAL.saves.p95 < 10000` ms. Với 30 mẫu, sắp xếp từ nhanh đến chậm và lấy mẫu thứ 29. Lệnh in `TOTAL` rồi trả mã lỗi nếu chạm hoặc vượt 10 giây. Mốc này đo riêng thời gian API lưu hai bảng 10.000 dòng khi 10 người cùng ghi và 30 người cùng đọc. Thời gian mở Excel và hiển thị trên trình duyệt cần đo riêng.
 
 Chỉ coi một lượt hoàn thành khi có `PASS`, mọi giai đoạn có `complete=true`, `errors=0` và lệnh kết thúc với mã 0. HTTP 428 khi đổi mật khẩu lần đầu, 202 trong luồng OTP, 30 phản hồi 409 khi tranh chấp ghi và 10 phản hồi 404 khi kiểm tra quyền là kết quả kỳ vọng. Lỗi mạng, HTTP bất ngờ, sai số tiền, thiếu dòng hoặc sai trạng thái làm lệnh thất bại. Một lượt thành công xác nhận các điều kiện này, chưa chứng minh đáp ứng thời gian cam kết với khách.
 
