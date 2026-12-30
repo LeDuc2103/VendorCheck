@@ -6,6 +6,7 @@
     "dev": "node dev.mjs",
     "dev:web": "node dev.mjs --frontend-only",
     "test:api": "powershell.exe -NoProfile -File tests/api.ps1",
+    "test:load": "powershell.exe -NoProfile -File tests/api.ps1 -Load",
     "build": "tsc --noEmit && vite build && node build-public.mjs",
     "test": "node --test --test-isolation=none tests/check.test.ts"
   },

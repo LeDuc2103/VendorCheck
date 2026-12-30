@@ -233,4 +233,6 @@ Hai bài kiểm thử trình duyệt dùng bản vừa build trong `dist`, Chrom
 
 Bài API cần cụm PostgreSQL local đang chạy và các cổng 5191–5194 trống. Nó tạo database tạm, dùng SMTP, SMS và SePay API v2 giả lập, sau đó dọn dữ liệu thử. Kiểm tra [tiến trình API](https://127.0.0.1:5189/api/health) và [kết nối database](https://127.0.0.1:5189/api/health/database) khi chạy ứng dụng.
 
+Để [kiểm thử tải trên máy với dữ liệu giả](docs/kiem-thu-tai.md), chạy riêng `npm.cmd run test:load`. Bài thử tăng tới 40 người thuộc 10 doanh nghiệp, gồm 10 người cùng lưu hai bảng 10.000 dòng mỗi bên. Hướng dẫn giải thích cách đọc p95, kiểm tra sai lệch khi ghi đồng thời và giới hạn khi đánh giá bản triển khai.
+
 Xem [sổ tay vận hành](docs/van-hanh.md) để tra cứu hợp đồng API, cách mở bảng PostgreSQL, giới hạn nhập tệp và các tình huống đối soát. Bản phát triển dùng HTTPS cục bộ và Vite. Xem [cấu hình Vercel và Neon](docs/vercel.md) khi chạy trên cloud. Chưa kiểm thử tải sản xuất.
